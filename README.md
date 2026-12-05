@@ -6,6 +6,14 @@ Telegram bot written in Rust using [teloxide](https://github.com/teloxide/teloxi
 
 - `/start` — greet the bot
 - `/help` — show available commands
+- `/menu` — inline button menu (joke, quote, fact, help)
+- `/joke` — random dad joke
+- `/quote` — random quote
+- `/fact` — random useless fact
+- `/weather <city>` — current weather (e.g. `/weather Kyiv`)
+- `/calc <expr>` — evaluate an expression (e.g. `/calc 2+2*3`)
+- `/translate <lang> <text>` — translate text (e.g. `/translate uk hello world`)
+- `/poll <question> | <opt1> | <opt2> | ...` — create a poll
 - `/echo <text>` — echo your text back
 - Any plain text message is echoed back with an `Echo:` prefix
 
@@ -17,8 +25,6 @@ Telegram bot written in Rust using [teloxide](https://github.com/teloxide/teloxi
    ```powershell
    $env:TELOXIDE_TOKEN = "your-token-here"
    ```
-
-   Or create a `.env` file (not committed to git) and load it with a tool like `dotenvy` if you prefer.
 
 3. Build and run:
 
