@@ -202,6 +202,7 @@ async fn dispatch_command(
     match cmd {
         Command::Start => {
             bot.send_message(chat_id, i18n::tr(user_id, "greeting"))
+                .reply_markup(action_keyboard())
                 .await?;
         }
         Command::Help => help(bot, chat_id, user_id).await?,
@@ -315,17 +316,22 @@ fn menu_keyboard() -> InlineKeyboardMarkup {
     ])
 }
 
-fn share_keyboard() -> InlineKeyboardMarkup {
+fn share_row() -> Vec<InlineKeyboardButton> {
     let url = reqwest::Url::parse(BOT_URL).expect("valid bot URL");
-    InlineKeyboardMarkup::new(vec![vec![
+    vec![
         InlineKeyboardButton::url("Share GemAibot", url),
         InlineKeyboardButton::switch_inline_query("Share a joke", "joke"),
-    ]])
+    ]
+}
+
+fn action_keyboard() -> InlineKeyboardMarkup {
+    let mut keyboard = menu_keyboard();
+    keyboard.inline_keyboard.push(share_row());
+    keyboard
 }
 
 async fn menu(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
-    let mut keyboard = menu_keyboard();
-    keyboard.inline_keyboard.extend(share_keyboard().inline_keyboard);
+    let keyboard = action_keyboard();
     bot.send_message(chat_id, i18n::tr(user_id, "menu_title"))
         .reply_markup(keyboard)
         .await?;
@@ -446,7 +452,7 @@ async fn ai(bot: &Bot, chat_id: ChatId, user_id: u64, prompt: &str) -> ResponseR
     match result {
         Ok(text) => {
             bot.send_message(chat_id, text)
-                .reply_markup(share_keyboard())
+                .reply_markup(action_keyboard())
                 .await?;
         }
         Err(e) => {
@@ -495,7 +501,10 @@ async fn send_or_error(bot: &Bot, chat_id: ChatId, result: Result<String, String
         Ok(text) => text,
         Err(e) => format!("Sorry, something went wrong: {e}"),
     };
-    let _ = bot.send_message(chat_id, text).await;
+    let _ = bot
+        .send_message(chat_id, text)
+        .reply_markup(action_keyboard())
+        .await;
 }
 
 async fn fetch_joke() -> Result<String, String> {
