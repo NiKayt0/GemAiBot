@@ -1,4 +1,4 @@
-# psapa-bot
+# GemAibot
 
 Telegram bot written in Rust using [teloxide](https://github.com/teloxide/teloxide).
 
@@ -34,7 +34,7 @@ Telegram bot written in Rust using [teloxide](https://github.com/teloxide/teloxi
    | `TELOXIDE_TOKEN` | Bot token from BotFather (required) |
    | `GEMINI_API_KEY` | Gemini API key for `/ai` (get free at <https://aistudio.google.com>) |
    | `ADMIN_IDS` | Comma-separated Telegram user IDs allowed to use `/grant` |
-   | `DATABASE_PATH` | Optional SQLite path (default `psapa-bot.db`) |
+   | `DATABASE_PATH` | Optional SQLite path (default `gemai-bot.db`) |
 
 3. Build and run:
 
@@ -42,7 +42,7 @@ Telegram bot written in Rust using [teloxide](https://github.com/teloxide/teloxi
    cargo run
    ```
 
-User languages and subscriptions are persisted in SQLite (`psapa-bot.db`, gitignored).
+User languages and subscriptions are persisted in SQLite (`gemai-bot.db`, gitignored).
 
 3. Build and run:
 
@@ -57,6 +57,6 @@ git init
 git add .
 git commit -m "Initial commit"
 git branch -M main
-git remote add origin https://github.com/<your-username>/psapa-bot.git
+git remote add origin https://github.com/<your-username>/gemai-bot.git
 git push -u origin main
 ```

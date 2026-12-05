@@ -61,7 +61,7 @@ async fn main() {
     dotenvy::dotenv().ok();
     let bot = Bot::from_env();
 
-    println!("Starting psapa-bot...");
+    println!("Starting GemAibot...");
 
     let handler = dptree::entry()
         .branch(Update::filter_message().endpoint(message_handler))

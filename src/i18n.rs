@@ -35,7 +35,7 @@ pub fn languages_list() -> String {
 fn db() -> &'static Mutex<Connection> {
     static DB: OnceLock<Mutex<Connection>> = OnceLock::new();
     DB.get_or_init(|| {
-        let path = std::env::var("DATABASE_PATH").unwrap_or_else(|_| "psapa-bot.db".to_string());
+        let path = std::env::var("DATABASE_PATH").unwrap_or_else(|_| "gemai-bot.db".to_string());
         let conn = Connection::open(&path).expect("cannot open database");
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS user_prefs(
@@ -114,14 +114,14 @@ pub fn tr(user_id: u64, key: &str) -> &'static str {
 fn t(lang: &str, key: &str) -> &'static str {
     match key {
         "greeting" => match lang {
-            "uk" => "Привіт! Я psapa-bot.\nНадішліть будь-який текст — я поверну його.\nВикористайте /help для команд або /menu для кнопок.",
-            "de" => "Hallo! Ich bin psapa-bot.\nSende mir einen beliebigen Text und ich gebe ihn zurück.\n/help zeigt Befehle, /menu öffnet das Menü.",
-            "pl" => "Cześć! Jestem psapa-bot.\nWyślij dowolny tekst, a odeślę go z powrotem.\n/help pokaże komendy, /menu otworzy menu.",
-            "es" => "¡Hola! Soy psapa-bot.\nEnvíame cualquier texto y te lo devolveré.\n/help muestra los comandos, /menu abre el menú.",
-            "fr" => "Bonjour ! Je suis psapa-bot.\nEnvoie-moi n'importe quel texte et je te le renverrai.\n/help affiche les commandes, /menu ouvre le menu.",
-            "ru" => "Привет! Я psapa-bot.\nОтправь любой текст — я верну его обратно.\n/help покажет команды, /menu откроет меню.",
-            "tr" => "Merhaba! Ben psapa-bot'um.\nBana herhangi bir metin gönder, sana geri döneyim.\nKomutlar için /help, menü için /menu.",
-            _ => "Hello! I'm psapa-bot.\nSend me any text and I'll echo it back.\nUse /help for commands or /menu for buttons.",
+            "uk" => "Привіт! Я GemAibot.\nНадішліть будь-який текст — я поверну його.\nВикористайте /help для команд або /menu для кнопок.",
+            "de" => "Hallo! Ich bin GemAibot.\nSende mir einen beliebigen Text und ich gebe ihn zurück.\n/help zeigt Befehle, /menu öffnet das Menü.",
+            "pl" => "Cześć! Jestem GemAibot.\nWyślij dowolny tekst, a odeślę go z powrotem.\n/help pokaże komendy, /menu otworzy menu.",
+            "es" => "¡Hola! Soy GemAibot.\nEnvíame cualquier texto y te lo devolveré.\n/help muestra los comandos, /menu abre el menú.",
+            "fr" => "Bonjour ! Je suis GemAibot.\nEnvoie-moi n'importe quel texte et je te le renverrai.\n/help affiche les commandes, /menu ouvre le menu.",
+            "ru" => "Привет! Я GemAibot.\nОтправь любой текст — я верну его обратно.\n/help покажет команды, /menu откроет меню.",
+            "tr" => "Merhaba! Ben GemAibot'um.\nBana herhangi bir metin gönder, sana geri döneyim.\nKomutlar için /help, menü için /menu.",
+            _ => "Hello! I'm GemAibot.\nSend me any text and I'll echo it back.\nUse /help for commands or /menu for buttons.",
         },
         "menu_title" => match lang {
             "uk" => "Оберіть дію:",
