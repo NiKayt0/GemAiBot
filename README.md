@@ -1,0 +1,38 @@
+# psapa-bot
+
+Telegram bot written in Rust using [teloxide](https://github.com/teloxide/teloxide).
+
+## Commands
+
+- `/start` — greet the bot
+- `/help` — show available commands
+- `/echo <text>` — echo your text back
+- Any plain text message is echoed back with an `Echo:` prefix
+
+## Setup
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) on Telegram and get the API token.
+2. Set the token as an environment variable:
+
+   ```powershell
+   $env:TELEGRAM_BOT_TOKEN = "your-token-here"
+   ```
+
+   Or create a `.env` file (not committed to git) and load it with a tool like `dotenvy` if you prefer.
+
+3. Build and run:
+
+   ```powershell
+   cargo run
+   ```
+
+## GitHub
+
+```powershell
+git init
+git add .
+git commit -m "Initial commit"
+git branch -M main
+git remote add origin https://github.com/<your-username>/psapa-bot.git
+git push -u origin main
+```
