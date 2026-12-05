@@ -1,5 +1,7 @@
 # GemAibot
 
+[Open GemAibot in Telegram](https://t.me/hyper5fe6s4e_bot)
+
 Telegram bot written in Rust using [teloxide](https://github.com/teloxide/teloxide).
 
 ## Commands
@@ -18,7 +20,11 @@ Telegram bot written in Rust using [teloxide](https://github.com/teloxide/teloxi
 - `/translate <lang> <text>` — translate text (e.g. `/translate uk hello world`)
 - `/poll <question> | <opt1> | <opt2> | ...` — create a poll
 - `/echo <text>` — echo your text back
-- Any plain text message is echoed back with an `Echo:` prefix
+- Any plain text message is echoed back with an `Echo:` prefix (private chats only)
+
+Works in private chats, groups and channels (as admin). Inline mode: type
+`@hyper5fe6s4e_bot joke`, `@hyper5fe6s4e_bot weather Kyiv`, `@hyper5fe6s4e_bot calc 2+2`
+etc. in any chat (requires inline mode enabled via @BotFather `/setinline`).
 
 ## Setup
 

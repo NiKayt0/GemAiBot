@@ -7,7 +7,8 @@ use teloxide::payloads::SendInvoiceSetters;
 use teloxide::payloads::SendMessageSetters;
 use teloxide::prelude::*;
 use teloxide::types::{
-    ChatAction, ChatId, InlineKeyboardButton, InlineKeyboardMarkup, InputPollOption, LabeledPrice, Me, UserId,
+    ChatAction, ChatId, InlineKeyboardButton, InlineKeyboardMarkup, InlineQueryResultArticle,
+    InputMessageContent, InputMessageContentText, InputPollOption, LabeledPrice, Me, UserId,
 };
 use teloxide::utils::command::BotCommands;
 
@@ -15,6 +16,8 @@ const SUB_PRICE_STARS: u32 = 100;
 const SUB_DAYS: i64 = 30;
 const SUB_PAYLOAD: &str = "ai_subscription_30d";
 const GEMINI_MODEL: &str = "gemini-3.5-flash";
+const BOT_USERNAME: &str = "hyper5fe6s4e_bot";
+const BOT_URL: &str = "https://t.me/hyper5fe6s4e_bot";
 
 #[derive(BotCommands, Clone)]
 #[command(
@@ -67,7 +70,8 @@ async fn main() {
         .branch(Update::filter_message().endpoint(message_handler))
         .branch(Update::filter_channel_post().endpoint(message_handler))
         .branch(Update::filter_callback_query().endpoint(callback_handler))
-        .branch(Update::filter_pre_checkout_query().endpoint(pre_checkout_handler));
+        .branch(Update::filter_pre_checkout_query().endpoint(pre_checkout_handler))
+        .branch(Update::filter_inline_query().endpoint(inline_handler));
 
     Dispatcher::builder(bot, handler)
         .enable_ctrlc_handler()
@@ -138,6 +142,54 @@ async fn callback_handler(bot: Bot, q: CallbackQuery) -> ResponseResult<()> {
 async fn pre_checkout_handler(bot: Bot, q: PreCheckoutQuery) -> ResponseResult<()> {
     bot.answer_pre_checkout_query(q.id, true).await?;
     Ok(())
+}
+
+async fn inline_handler(bot: Bot, q: InlineQuery) -> ResponseResult<()> {
+    let query = q.query.trim();
+    let mut parts = query.splitn(2, char::is_whitespace);
+    let head = parts.next().unwrap_or("");
+    let arg = parts.next().unwrap_or("").trim();
+
+    let result: Result<String, String> = match head {
+        "" => Ok(inline_usage()),
+        "joke" => fetch_joke().await,
+        "quote" => fetch_quote().await,
+        "fact" => fetch_fact().await,
+        "weather" => fetch_weather(arg).await,
+        "calc" => eval_expr(arg),
+        "translate" => match arg.split_once(char::is_whitespace) {
+            Some((lang, text)) => fetch_translate(lang, text.trim()).await,
+            None => Ok(inline_usage()),
+        },
+        _ => Ok(inline_usage()),
+    };
+
+    let body = match result {
+        Ok(text) => text,
+        Err(e) => format!("Sorry, something went wrong: {e}"),
+    };
+    let title: String = body.chars().take(60).collect();
+    let article = InlineQueryResultArticle::new(
+        "result",
+        title,
+        InputMessageContent::Text(InputMessageContentText::new(body)),
+    );
+
+    bot.answer_inline_query(q.id, vec![article.into()]).await?;
+    Ok(())
+}
+
+fn inline_usage() -> String {
+    format!(
+        "GemAibot inline commands — type @{BOT_USERNAME} <command>:\n\
+         joke — random joke\n\
+         quote — random quote\n\
+         fact — random fact\n\
+         weather <city> — weather forecast\n\
+         calc <expr> — calculator\n\
+         translate <lang> <text> — translation\n\
+         Open the bot for all features: {BOT_URL}"
+    )
 }
 
 async fn dispatch_command(
@@ -246,8 +298,8 @@ async fn help(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
     Ok(())
 }
 
-async fn menu(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
-    let keyboard = InlineKeyboardMarkup::new(vec![
+fn menu_keyboard() -> InlineKeyboardMarkup {
+    InlineKeyboardMarkup::new(vec![
         vec![
             InlineKeyboardButton::callback("Joke", "joke"),
             InlineKeyboardButton::callback("Quote", "quote"),
@@ -260,7 +312,20 @@ async fn menu(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
             InlineKeyboardButton::callback("Help", "help"),
             InlineKeyboardButton::callback("Subscribe", "subscribe"),
         ],
-    ]);
+    ])
+}
+
+fn share_keyboard() -> InlineKeyboardMarkup {
+    let url = reqwest::Url::parse(BOT_URL).expect("valid bot URL");
+    InlineKeyboardMarkup::new(vec![vec![
+        InlineKeyboardButton::url("Share GemAibot", url),
+        InlineKeyboardButton::switch_inline_query("Share a joke", "joke"),
+    ]])
+}
+
+async fn menu(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
+    let mut keyboard = menu_keyboard();
+    keyboard.inline_keyboard.extend(share_keyboard().inline_keyboard);
     bot.send_message(chat_id, i18n::tr(user_id, "menu_title"))
         .reply_markup(keyboard)
         .await?;
@@ -380,7 +445,9 @@ async fn ai(bot: &Bot, chat_id: ChatId, user_id: u64, prompt: &str) -> ResponseR
 
     match result {
         Ok(text) => {
-            bot.send_message(chat_id, text).await?;
+            bot.send_message(chat_id, text)
+                .reply_markup(share_keyboard())
+                .await?;
         }
         Err(e) => {
             bot.send_message(
@@ -431,73 +498,78 @@ async fn send_or_error(bot: &Bot, chat_id: ChatId, result: Result<String, String
     let _ = bot.send_message(chat_id, text).await;
 }
 
-async fn joke(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
+async fn fetch_joke() -> Result<String, String> {
     #[derive(Deserialize)]
     struct Joke {
         joke: String,
     }
-    let result = async {
-        let resp = http()
-            .get("https://icanhazdadjoke.com/")
-            .header("Accept", "application/json")
-            .send()
-            .await
-            .map_err(|e| e.to_string())?
-            .error_for_status()
-            .map_err(|e| e.to_string())?;
-        resp.json::<Joke>()
-            .await
-            .map(|j| j.joke)
-            .map_err(|e| e.to_string())
-    }
-    .await;
-    send_or_error(bot, chat_id, result).await;
+    let resp = http()
+        .get("https://icanhazdadjoke.com/")
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
+        .map_err(|e| e.to_string())?;
+    resp.json::<Joke>()
+        .await
+        .map(|j| j.joke)
+        .map_err(|e| e.to_string())
+}
+
+async fn joke(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
+    send_or_error(bot, chat_id, fetch_joke().await).await;
     Ok(())
 }
 
-async fn quote(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
+async fn fetch_quote() -> Result<String, String> {
     #[derive(Deserialize)]
     struct Quote {
         q: String,
         a: String,
     }
-    let result = get_json::<Vec<Quote>>("https://zenquotes.io/api/random")
+    get_json::<Vec<Quote>>("https://zenquotes.io/api/random")
         .await
         .map(|mut v| {
             let q = v.remove(0);
             format!("\u{201C}{}\u{201D}\n\u{2014} {}", q.q, q.a)
-        });
-    send_or_error(bot, chat_id, result).await;
+        })
+}
+
+async fn quote(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
+    send_or_error(bot, chat_id, fetch_quote().await).await;
     Ok(())
 }
 
-async fn fact(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
+async fn fetch_fact() -> Result<String, String> {
     #[derive(Deserialize)]
     struct Fact {
         text: String,
     }
-    let result = get_json::<Fact>("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en")
+    get_json::<Fact>("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en")
         .await
-        .map(|f| f.text);
-    send_or_error(bot, chat_id, result).await;
+        .map(|f| f.text)
+}
+
+async fn fact(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
+    send_or_error(bot, chat_id, fetch_fact().await).await;
     Ok(())
 }
 
-async fn weather(bot: &Bot, chat_id: ChatId, city: &str) -> ResponseResult<()> {
-    let result = get_text(&format!(
+async fn fetch_weather(city: &str) -> Result<String, String> {
+    get_text(&format!(
         "https://wttr.in/{}?format=3&lang=uk",
         urlencoding::encode(city)
     ))
-    .await;
-    send_or_error(bot, chat_id, result).await;
+    .await
+}
+
+async fn weather(bot: &Bot, chat_id: ChatId, city: &str) -> ResponseResult<()> {
+    send_or_error(bot, chat_id, fetch_weather(city).await).await;
     Ok(())
 }
 
-async fn calc(bot: &Bot, chat_id: ChatId, user_id: u64, expr: &str) -> ResponseResult<()> {
-    if expr.is_empty() {
-        bot.send_message(chat_id, i18n::tr(user_id, "usage_calc")).await?;
-        return Ok(());
-    }
+fn eval_expr(expr: &str) -> Result<String, String> {
     match meval::eval_str(expr) {
         Ok(v) => {
             let formatted = if v.fract() == 0.0 && v.is_finite() {
@@ -505,18 +577,59 @@ async fn calc(bot: &Bot, chat_id: ChatId, user_id: u64, expr: &str) -> ResponseR
             } else {
                 format!("{v}")
             };
-            bot.send_message(chat_id, format!("{expr} = {formatted}"))
-                .await?;
+            Ok(format!("{expr} = {formatted}"))
+        }
+        Err(e) => Err(format!("Cannot evaluate: {e}")),
+    }
+}
+
+async fn calc(bot: &Bot, chat_id: ChatId, user_id: u64, expr: &str) -> ResponseResult<()> {
+    if expr.is_empty() {
+        bot.send_message(chat_id, i18n::tr(user_id, "usage_calc")).await?;
+        return Ok(());
+    }
+    match eval_expr(expr) {
+        Ok(text) => {
+            bot.send_message(chat_id, text).await?;
         }
         Err(e) => {
             bot.send_message(
                 chat_id,
-                i18n::tr(user_id, "cannot_evaluate").replace("{}", &e.to_string()),
+                i18n::tr(user_id, "cannot_evaluate").replace("{}", &e),
             )
             .await?;
         }
     }
     Ok(())
+}
+
+async fn fetch_translate(target_lang: &str, text: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Translation {
+        #[serde(rename = "translatedText")]
+        translated_text: String,
+    }
+    #[derive(Deserialize)]
+    struct TranslationResponse {
+        #[serde(rename = "responseData")]
+        response_data: Translation,
+        #[serde(rename = "responseStatus")]
+        response_status: u16,
+    }
+
+    get_json::<TranslationResponse>(&format!(
+        "https://api.mymemory.translated.net/get?q={}&langpair=Autodetect|{}",
+        urlencoding::encode(text),
+        urlencoding::encode(&target_lang.to_lowercase())
+    ))
+    .await
+    .and_then(|d| {
+        if d.response_status == 200 {
+            Ok(d.response_data.translated_text)
+        } else {
+            Err("translation service error".to_string())
+        }
+    })
 }
 
 async fn translate(
@@ -536,34 +649,7 @@ async fn translate(
             .await?;
         return Ok(());
     }
-
-    #[derive(Deserialize)]
-    struct Translation {
-        #[serde(rename = "translatedText")]
-        translated_text: String,
-    }
-    #[derive(Deserialize)]
-    struct TranslationResponse {
-        #[serde(rename = "responseData")]
-        response_data: Translation,
-        #[serde(rename = "responseStatus")]
-        response_status: u16,
-    }
-
-    let result = get_json::<TranslationResponse>(&format!(
-        "https://api.mymemory.translated.net/get?q={}&langpair=Autodetect|{}",
-        urlencoding::encode(text),
-        urlencoding::encode(&lang.to_lowercase())
-    ))
-    .await
-    .and_then(|d| {
-        if d.response_status == 200 {
-            Ok(d.response_data.translated_text)
-        } else {
-            Err("translation service error".to_string())
-        }
-    });
-    send_or_error(bot, chat_id, result).await;
+    send_or_error(bot, chat_id, fetch_translate(lang, text).await).await;
     Ok(())
 }
 
