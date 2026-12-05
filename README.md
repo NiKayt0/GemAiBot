@@ -6,7 +6,10 @@ Telegram bot written in Rust using [teloxide](https://github.com/teloxide/teloxi
 
 - `/start` — greet the bot
 - `/help` — show available commands
-- `/menu` — inline button menu (joke, quote, fact, help)
+- `/menu` — inline button menu (joke, quote, fact, help, subscribe)
+- `/lang [code]` — show or set interface language (`en`, `uk`, `de`, `pl`, `es`, `fr`, `ru`, `tr`)
+- `/subscribe` — buy AI subscription for Telegram Stars (100 ⭐ / 30 days)
+- `/ai <question>` — ask the AI (requires active subscription)
 - `/joke` — random dad joke
 - `/quote` — random quote
 - `/fact` — random useless fact
@@ -24,7 +27,12 @@ Telegram bot written in Rust using [teloxide](https://github.com/teloxide/teloxi
 
    ```powershell
    $env:TELOXIDE_TOKEN = "your-token-here"
+   $env:GEMINI_API_KEY = "your-gemini-key"   # optional, needed for /ai
    ```
+
+   Get a free Gemini API key at <https://aistudio.google.com> → "Get API key".
+
+   Subscription state is stored in memory — it resets when the bot restarts.
 
 3. Build and run:
 

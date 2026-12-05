@@ -1,10 +1,20 @@
+mod i18n;
+
 use std::sync::OnceLock;
 
 use serde::Deserialize;
+use teloxide::payloads::SendInvoiceSetters;
 use teloxide::payloads::SendMessageSetters;
 use teloxide::prelude::*;
-use teloxide::types::{ChatId, InlineKeyboardButton, InlineKeyboardMarkup, InputPollOption, Me};
+use teloxide::types::{
+    ChatAction, ChatId, InlineKeyboardButton, InlineKeyboardMarkup, InputPollOption, LabeledPrice, Me,
+};
 use teloxide::utils::command::BotCommands;
+
+const SUB_PRICE_STARS: u32 = 100;
+const SUB_DAYS: i64 = 30;
+const SUB_PAYLOAD: &str = "ai_subscription_30d";
+const GEMINI_MODEL: &str = "gemini-2.5-flash";
 
 #[derive(BotCommands, Clone)]
 #[command(
@@ -18,6 +28,12 @@ enum Command {
     Help,
     #[command(description = "open the button menu")]
     Menu,
+    #[command(description = "set interface language: /lang uk")]
+    Lang(String),
+    #[command(description = "buy AI subscription (Telegram Stars)")]
+    Subscribe,
+    #[command(description = "ask the AI a question (subscription required)")]
+    Ai(String),
     #[command(description = "random dad joke")]
     Joke,
     #[command(description = "random quote")]
@@ -44,7 +60,8 @@ async fn main() {
 
     let handler = dptree::entry()
         .branch(Update::filter_message().endpoint(message_handler))
-        .branch(Update::filter_callback_query().endpoint(callback_handler));
+        .branch(Update::filter_callback_query().endpoint(callback_handler))
+        .branch(Update::filter_pre_checkout_query().endpoint(pre_checkout_handler));
 
     Dispatcher::builder(bot, handler)
         .enable_ctrlc_handler()
@@ -54,18 +71,31 @@ async fn main() {
 }
 
 async fn message_handler(bot: Bot, msg: Message, me: Me) -> ResponseResult<()> {
+    let chat_id = msg.chat.id;
+    let user_id = msg.from.as_ref().map(|u| u.id.0).unwrap_or(0);
+
+    if let Some(payment) = msg.successful_payment() {
+        if payment.invoice_payload == SUB_PAYLOAD {
+            i18n::activate_sub(user_id, SUB_DAYS * 86400);
+            bot.send_message(chat_id, i18n::tr(user_id, "subscribed"))
+                .await?;
+        }
+        return Ok(());
+    }
+
     let Some(text) = msg.text() else {
         return Ok(());
     };
 
     match BotCommands::parse(text, me.username()) {
-        Ok(cmd) => dispatch_command(&bot, msg.chat.id, cmd).await?,
+        Ok(cmd) => dispatch_command(&bot, chat_id, user_id, cmd).await?,
         Err(_) if text.starts_with('/') => {
-            bot.send_message(msg.chat.id, "Unknown command. Use /help to see available commands.")
+            bot.send_message(chat_id, i18n::tr(user_id, "unknown_command"))
                 .await?;
         }
         Err(_) => {
-            bot.send_message(msg.chat.id, format!("Echo: {text}")).await?;
+            bot.send_message(chat_id, i18n::tr(user_id, "echo_fmt").replace("{}", &text))
+                .await?;
         }
     }
 
@@ -78,53 +108,66 @@ async fn callback_handler(bot: Bot, q: CallbackQuery) -> ResponseResult<()> {
     let Some(message) = q.regular_message() else {
         return Ok(());
     };
+    let chat_id = message.chat.id;
+    let user_id = q.from.id.0;
 
     match q.data.as_deref() {
-        Some("joke") => joke(&bot, message.chat.id).await?,
-        Some("quote") => quote(&bot, message.chat.id).await?,
-        Some("fact") => fact(&bot, message.chat.id).await?,
-        Some("help") => help(&bot, message.chat.id).await?,
-        Some("menu") => menu(&bot, message.chat.id).await?,
+        Some("joke") => joke(&bot, chat_id).await?,
+        Some("quote") => quote(&bot, chat_id).await?,
+        Some("fact") => fact(&bot, chat_id).await?,
+        Some("help") => help(&bot, chat_id, user_id).await?,
+        Some("menu") => menu(&bot, chat_id, user_id).await?,
+        Some("subscribe") => subscribe(&bot, chat_id, user_id).await?,
         _ => {}
     }
 
     Ok(())
 }
 
-async fn dispatch_command(bot: &Bot, chat_id: ChatId, cmd: Command) -> ResponseResult<()> {
+async fn pre_checkout_handler(bot: Bot, q: PreCheckoutQuery) -> ResponseResult<()> {
+    bot.answer_pre_checkout_query(q.id, true).await?;
+    Ok(())
+}
+
+async fn dispatch_command(
+    bot: &Bot,
+    chat_id: ChatId,
+    user_id: u64,
+    cmd: Command,
+) -> ResponseResult<()> {
     match cmd {
         Command::Start => {
-            bot.send_message(
-                chat_id,
-                "Hello! I'm psapa-bot.\n\
-                 Send me any text and I'll echo it back.\n\
-                 Use /help to see available commands or /menu for buttons.",
-            )
-            .await?;
+            bot.send_message(chat_id, i18n::tr(user_id, "greeting"))
+                .await?;
         }
-        Command::Help => help(bot, chat_id).await?,
-        Command::Menu => menu(bot, chat_id).await?,
+        Command::Help => help(bot, chat_id, user_id).await?,
+        Command::Menu => menu(bot, chat_id, user_id).await?,
+        Command::Lang(arg) => lang(bot, chat_id, user_id, arg.trim()).await?,
+        Command::Subscribe => subscribe(bot, chat_id, user_id).await?,
+        Command::Ai(prompt) => ai(bot, chat_id, user_id, prompt.trim()).await?,
         Command::Joke => joke(bot, chat_id).await?,
         Command::Quote => quote(bot, chat_id).await?,
         Command::Fact => fact(bot, chat_id).await?,
         Command::Weather(city) => weather(bot, chat_id, city.trim()).await?,
-        Command::Calc(expr) => calc(bot, chat_id, expr.trim()).await?,
-        Command::Translate(args) => translate(bot, chat_id, args.trim()).await?,
-        Command::Poll(spec) => poll(bot, chat_id, spec.trim()).await?,
+        Command::Calc(expr) => calc(bot, chat_id, user_id, expr.trim()).await?,
+        Command::Translate(args) => translate(bot, chat_id, user_id, args.trim()).await?,
+        Command::Poll(spec) => poll(bot, chat_id, user_id, spec.trim()).await?,
         Command::Echo(text) => {
-            bot.send_message(chat_id, format!("You said: {text}")).await?;
+            bot.send_message(chat_id, i18n::tr(user_id, "you_said_fmt").replace("{}", &text))
+                .await?;
         }
     }
     Ok(())
 }
 
-async fn help(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
+async fn help(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
     bot.send_message(chat_id, Command::descriptions().to_string())
         .await?;
+    let _ = user_id;
     Ok(())
 }
 
-async fn menu(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
+async fn menu(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
     let keyboard = InlineKeyboardMarkup::new(vec![
         vec![
             InlineKeyboardButton::callback("Joke", "joke"),
@@ -133,12 +176,141 @@ async fn menu(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
         vec![
             InlineKeyboardButton::callback("Fact", "fact"),
             InlineKeyboardButton::callback("Menu", "menu"),
+        ],
+        vec![
             InlineKeyboardButton::callback("Help", "help"),
+            InlineKeyboardButton::callback("Subscribe", "subscribe"),
         ],
     ]);
-    bot.send_message(chat_id, "Choose an action:")
+    bot.send_message(chat_id, i18n::tr(user_id, "menu_title"))
         .reply_markup(keyboard)
         .await?;
+    Ok(())
+}
+
+async fn lang(bot: &Bot, chat_id: ChatId, user_id: u64, arg: &str) -> ResponseResult<()> {
+    if arg.is_empty() {
+        bot.send_message(
+            chat_id,
+            format!("{}\n{}", i18n::tr(user_id, "lang_prompt"), i18n::languages_list()),
+        )
+        .await?;
+        return Ok(());
+    }
+    if i18n::is_valid(arg) {
+        i18n::set_user_lang(user_id, arg);
+        bot.send_message(
+            chat_id,
+            i18n::tr(user_id, "lang_set_fmt").replace("{}", i18n::language_name(arg)),
+        )
+        .await?;
+    } else {
+        bot.send_message(
+            chat_id,
+            format!(
+                "{}\n{}",
+                i18n::tr(user_id, "lang_unknown"),
+                i18n::languages_list()
+            ),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+async fn subscribe(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
+    if i18n::sub_active(user_id) {
+        bot.send_message(
+            chat_id,
+            i18n::tr(user_id, "sub_active_fmt").replace("{}", &i18n::sub_days_left(user_id).to_string()),
+        )
+        .await?;
+        return Ok(());
+    }
+
+    bot.send_invoice(
+        chat_id,
+        i18n::tr(user_id, "invoice_title"),
+        i18n::tr(user_id, "invoice_desc"),
+        SUB_PAYLOAD,
+        "XTR",
+        vec![LabeledPrice::new(
+            i18n::tr(user_id, "price_label"),
+            SUB_PRICE_STARS,
+        )],
+    )
+    .provider_token("")
+    .await?;
+    Ok(())
+}
+
+async fn ai(bot: &Bot, chat_id: ChatId, user_id: u64, prompt: &str) -> ResponseResult<()> {
+    if prompt.is_empty() {
+        bot.send_message(chat_id, i18n::tr(user_id, "ai_usage")).await?;
+        return Ok(());
+    }
+    if !i18n::sub_active(user_id) {
+        bot.send_message(
+            chat_id,
+            format!(
+                "{}\n{}",
+                i18n::tr(user_id, "ai_need_sub"),
+                i18n::tr(user_id, "subscribe_offer")
+                    .replacen("{}", &SUB_PRICE_STARS.to_string(), 1)
+                    .replacen("{}", &SUB_DAYS.to_string(), 1)
+            ),
+        )
+        .await?;
+        return Ok(());
+    }
+
+    let Some(api_key) = std::env::var("GEMINI_API_KEY").ok().filter(|k| !k.is_empty()) else {
+        bot.send_message(chat_id, i18n::tr(user_id, "ai_not_configured"))
+            .await?;
+        return Ok(());
+    };
+
+    let _ = bot.send_chat_action(chat_id, ChatAction::Typing).await;
+
+    let lang_name = i18n::language_name(&i18n::user_lang(user_id));
+    let body = serde_json::json!({
+        "systemInstruction": {
+            "parts": [{"text": format!("You are a helpful assistant. Always answer in {lang_name}.")}]
+        },
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}]
+    });
+
+    let result: Result<String, String> = async {
+        let resp = http()
+            .post(format!(
+                "https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
+            ))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?
+            .error_for_status()
+            .map_err(|e| e.to_string())?;
+        let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        v.pointer("/candidates/0/content/parts/0/text")
+            .and_then(|t| t.as_str())
+            .map(|s| s.to_string())
+            .ok_or_else(|| "empty AI response".to_string())
+    }
+    .await;
+
+    match result {
+        Ok(text) => {
+            bot.send_message(chat_id, text).await?;
+        }
+        Err(e) => {
+            bot.send_message(
+                chat_id,
+                i18n::tr(user_id, "ai_error").replace("{}", &e),
+            )
+            .await?;
+        }
+    }
     Ok(())
 }
 
@@ -166,7 +338,10 @@ async fn get_text(url: &str) -> Result<String, String> {
         .map_err(|e| e.to_string())?
         .error_for_status()
         .map_err(|e| e.to_string())?;
-    resp.text().await.map(|t| t.trim().to_string()).map_err(|e| e.to_string())
+    resp.text()
+        .await
+        .map(|t| t.trim().to_string())
+        .map_err(|e| e.to_string())
 }
 
 async fn send_or_error(bot: &Bot, chat_id: ChatId, result: Result<String, String>) {
@@ -191,7 +366,10 @@ async fn joke(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
             .map_err(|e| e.to_string())?
             .error_for_status()
             .map_err(|e| e.to_string())?;
-        resp.json::<Joke>().await.map(|j| j.joke).map_err(|e| e.to_string())
+        resp.json::<Joke>()
+            .await
+            .map(|j| j.joke)
+            .map_err(|e| e.to_string())
     }
     .await;
     send_or_error(bot, chat_id, result).await;
@@ -236,9 +414,9 @@ async fn weather(bot: &Bot, chat_id: ChatId, city: &str) -> ResponseResult<()> {
     Ok(())
 }
 
-async fn calc(bot: &Bot, chat_id: ChatId, expr: &str) -> ResponseResult<()> {
+async fn calc(bot: &Bot, chat_id: ChatId, user_id: u64, expr: &str) -> ResponseResult<()> {
     if expr.is_empty() {
-        bot.send_message(chat_id, "Usage: /calc 2+2*3").await?;
+        bot.send_message(chat_id, i18n::tr(user_id, "usage_calc")).await?;
         return Ok(());
     }
     match meval::eval_str(expr) {
@@ -252,25 +430,31 @@ async fn calc(bot: &Bot, chat_id: ChatId, expr: &str) -> ResponseResult<()> {
                 .await?;
         }
         Err(e) => {
-            bot.send_message(chat_id, format!("Cannot evaluate: {e}"))
-                .await?;
+            bot.send_message(
+                chat_id,
+                i18n::tr(user_id, "cannot_evaluate").replace("{}", &e.to_string()),
+            )
+            .await?;
         }
     }
     Ok(())
 }
 
-async fn translate(bot: &Bot, chat_id: ChatId, args: &str) -> ResponseResult<()> {
+async fn translate(
+    bot: &Bot,
+    chat_id: ChatId,
+    user_id: u64,
+    args: &str,
+) -> ResponseResult<()> {
     let Some((lang, text)) = args.split_once(char::is_whitespace) else {
-        bot.send_message(
-            chat_id,
-            "Usage: /translate <target_lang> <text>\nExample: /translate uk hello world",
-        )
-        .await?;
+        bot.send_message(chat_id, i18n::tr(user_id, "usage_translate"))
+            .await?;
         return Ok(());
     };
     let text = text.trim();
     if text.is_empty() {
-        bot.send_message(chat_id, "Nothing to translate.").await?;
+        bot.send_message(chat_id, i18n::tr(user_id, "nothing_translate"))
+            .await?;
         return Ok(());
     }
 
@@ -304,7 +488,7 @@ async fn translate(bot: &Bot, chat_id: ChatId, args: &str) -> ResponseResult<()>
     Ok(())
 }
 
-async fn poll(bot: &Bot, chat_id: ChatId, spec: &str) -> ResponseResult<()> {
+async fn poll(bot: &Bot, chat_id: ChatId, user_id: u64, spec: &str) -> ResponseResult<()> {
     let parts: Vec<&str> = spec
         .split('|')
         .map(str::trim)
@@ -313,6 +497,7 @@ async fn poll(bot: &Bot, chat_id: ChatId, spec: &str) -> ResponseResult<()> {
     if parts.len() < 3 {
         bot.send_message(chat_id, "Usage: /poll Question? | option1 | option2 | ...")
             .await?;
+        let _ = user_id;
         return Ok(());
     }
     let question = parts[0];

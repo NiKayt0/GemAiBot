@@ -1,0 +1,318 @@
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+pub const LANGUAGES: &[(&str, &str)] = &[
+    ("en", "English"),
+    ("uk", "Українська"),
+    ("de", "Deutsch"),
+    ("pl", "Polski"),
+    ("es", "Español"),
+    ("fr", "Français"),
+    ("ru", "Русский"),
+    ("tr", "Türkçe"),
+];
+
+pub fn is_valid(code: &str) -> bool {
+    LANGUAGES.iter().any(|(c, _)| *c == code)
+}
+
+pub fn language_name(code: &str) -> &'static str {
+    LANGUAGES
+        .iter()
+        .find(|(c, _)| *c == code)
+        .map(|(_, n)| *n)
+        .unwrap_or("English")
+}
+
+pub fn languages_list() -> String {
+    LANGUAGES
+        .iter()
+        .map(|(c, n)| format!("{c} — {n}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn user_langs() -> &'static Mutex<HashMap<u64, String>> {
+    static MAP: OnceLock<Mutex<HashMap<u64, String>>> = OnceLock::new();
+    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn user_lang(user_id: u64) -> String {
+    user_langs()
+        .lock()
+        .unwrap()
+        .get(&user_id)
+        .cloned()
+        .unwrap_or_else(|| "en".to_string())
+}
+
+pub fn set_user_lang(user_id: u64, lang: &str) {
+    user_langs()
+        .lock()
+        .unwrap()
+        .insert(user_id, lang.to_string());
+}
+
+fn subscriptions() -> &'static Mutex<HashMap<u64, i64>> {
+    static MAP: OnceLock<Mutex<HashMap<u64, i64>>> = OnceLock::new();
+    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn sub_expiry(user_id: u64) -> Option<i64> {
+    subscriptions().lock().unwrap().get(&user_id).copied()
+}
+
+pub fn activate_sub(user_id: u64, duration_secs: i64) {
+    let expiry = now() + duration_secs;
+    subscriptions().lock().unwrap().insert(user_id, expiry);
+}
+
+pub fn sub_days_left(user_id: u64) -> i64 {
+    match sub_expiry(user_id) {
+        Some(expiry) if expiry > now() => (expiry - now()) / 86400,
+        _ => 0,
+    }
+}
+
+pub fn sub_active(user_id: u64) -> bool {
+    sub_days_left(user_id) > 0
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64
+}
+
+/// Translate a UI string for the given user.
+pub fn tr(user_id: u64, key: &str) -> &'static str {
+    let lang = user_lang(user_id);
+    t(&lang, key)
+}
+
+fn t(lang: &str, key: &str) -> &'static str {
+    match key {
+        "greeting" => match lang {
+            "uk" => "Привіт! Я psapa-bot.\nНадішліть будь-який текст — я поверну його.\nВикористайте /help для команд або /menu для кнопок.",
+            "de" => "Hallo! Ich bin psapa-bot.\nSende mir einen beliebigen Text und ich gebe ihn zurück.\n/help zeigt Befehle, /menu öffnet das Menü.",
+            "pl" => "Cześć! Jestem psapa-bot.\nWyślij dowolny tekst, a odeślę go z powrotem.\n/help pokaże komendy, /menu otworzy menu.",
+            "es" => "¡Hola! Soy psapa-bot.\nEnvíame cualquier texto y te lo devolveré.\n/help muestra los comandos, /menu abre el menú.",
+            "fr" => "Bonjour ! Je suis psapa-bot.\nEnvoie-moi n'importe quel texte et je te le renverrai.\n/help affiche les commandes, /menu ouvre le menu.",
+            "ru" => "Привет! Я psapa-bot.\nОтправь любой текст — я верну его обратно.\n/help покажет команды, /menu откроет меню.",
+            "tr" => "Merhaba! Ben psapa-bot'um.\nBana herhangi bir metin gönder, sana geri döneyim.\nKomutlar için /help, menü için /menu.",
+            _ => "Hello! I'm psapa-bot.\nSend me any text and I'll echo it back.\nUse /help for commands or /menu for buttons.",
+        },
+        "menu_title" => match lang {
+            "uk" => "Оберіть дію:",
+            "de" => "Wähle eine Aktion:",
+            "pl" => "Wybierz akcję:",
+            "es" => "Elige una acción:",
+            "fr" => "Choisis une action :",
+            "ru" => "Выбери действие:",
+            "tr" => "Bir eylem seç:",
+            _ => "Choose an action:",
+        },
+        "unknown_command" => match lang {
+            "uk" => "Невідома команда. Використайте /help, щоб побачити команди.",
+            "de" => "Unbekannter Befehl. /help zeigt alle Befehle.",
+            "pl" => "Nieznana komenda. Użyj /help, aby zobaczyć komendy.",
+            "es" => "Comando desconocido. Usa /help para ver los comandos.",
+            "fr" => "Commande inconnue. Utilise /help pour voir les commandes.",
+            "ru" => "Неизвестная команда. Используй /help, чтобы увидеть команды.",
+            "tr" => "Bilinmeyen komut. Komutlar için /help kullan.",
+            _ => "Unknown command. Use /help to see available commands.",
+        },
+        "echo_fmt" => match lang {
+            "uk" => "Відлуння: {}",
+            "de" => "Echo: {}",
+            "pl" => "Echo: {}",
+            "es" => "Eco: {}",
+            "fr" => "Écho : {}",
+            "ru" => "Эхо: {}",
+            "tr" => "Yankı: {}",
+            _ => "Echo: {}",
+        },
+        "you_said_fmt" => match lang {
+            "uk" => "Ви написали: {}",
+            "de" => "Du hast geschrieben: {}",
+            "pl" => "Napisałeś: {}",
+            "es" => "Dijiste: {}",
+            "fr" => "Tu as dit : {}",
+            "ru" => "Ты написал: {}",
+            "tr" => "Şunu yazdın: {}",
+            _ => "You said: {}",
+        },
+        "subscribe_offer" => match lang {
+            "uk" => "ШІ-асистент потребує підписки.\nПідпишіться за {} Stars / {} дн. — безлімітні запити до ШІ.",
+            "de" => "Der KI-Assistent erfordert ein Abo.\nAbonniere für {} Stars / {} Tage — unbegrenzte KI-Fragen.",
+            "pl" => "Asystent AI wymaga subskrypcji.\nSubskrybuj za {} Stars / {} dni — nielimitowane pytania do AI.",
+            "es" => "El asistente de IA requiere suscripción.\nSuscríbete por {} Stars / {} días — preguntas ilimitadas a la IA.",
+            "fr" => "L'assistant IA nécessite un abonnement.\nAbonne-toi pour {} Stars / {} jours — questions IA illimitées.",
+            "ru" => "AI-ассистент требует подписки.\nПодпишись за {} Stars / {} дней — безлимитные вопросы к AI.",
+            "tr" => "AI asistanı abonelik gerektirir.\n{} Stars / {} gün için abone ol — sınırsız AI sorusu.",
+            _ => "The AI assistant requires a subscription.\nSubscribe for {} Stars / {} days — unlimited AI questions.",
+        },
+        "price_label" => match lang {
+            "uk" => "Підписка на ШІ",
+            "de" => "KI-Abo",
+            "pl" => "Subskrypcja AI",
+            "es" => "Suscripción IA",
+            "fr" => "Abonnement IA",
+            "ru" => "Подписка AI",
+            "tr" => "AI aboneliği",
+            _ => "AI subscription",
+        },
+        "invoice_title" => match lang {
+            "uk" => "Підписка на ШІ",
+            "de" => "KI-Abo",
+            "pl" => "Subskrypcja AI",
+            "es" => "Suscripción IA",
+            "fr" => "Abonnement IA",
+            "ru" => "Подписка AI",
+            "tr" => "AI aboneliği",
+            _ => "AI subscription",
+        },
+        "invoice_desc" => match lang {
+            "uk" => "Безлімітні запити /ai протягом 30 днів",
+            "de" => "Unbegrenzte /ai-Anfragen für 30 Tage",
+            "pl" => "Nielimitowane zapytania /ai przez 30 dni",
+            "es" => "Preguntas /ai ilimitadas durante 30 días",
+            "fr" => "Questions /ai illimitées pendant 30 jours",
+            "ru" => "Безлимитные запросы /ai на 30 дней",
+            "tr" => "30 gün boyunca sınırsız /ai sorusu",
+            _ => "Unlimited /ai questions for 30 days",
+        },
+        "subscribed" => match lang {
+            "uk" => "Оплату отримано! Підписка на ШІ активна протягом 30 днів.",
+            "de" => "Zahlung erhalten! Dein KI-Abo ist jetzt 30 Tage aktiv.",
+            "pl" => "Płatność otrzymana! Subskrypcja AI jest aktywna przez 30 dni.",
+            "es" => "¡Pago recibido! Tu suscripción a la IA está activa por 30 días.",
+            "fr" => "Paiement reçu ! Ton abonnement IA est actif pour 30 jours.",
+            "ru" => "Оплата получена! Подписка AI активна на 30 дней.",
+            "tr" => "Ödeme alındı! AI aboneliğin 30 gün boyunca aktif.",
+            _ => "Payment received! Your AI subscription is now active for 30 days.",
+        },
+        "sub_active_fmt" => match lang {
+            "uk" => "Ваша підписка на ШІ вже активна (залишилось {} дн.).",
+            "de" => "Dein KI-Abo ist bereits aktiv (noch {} Tage).",
+            "pl" => "Twoja subskrypcja AI jest już aktywna (pozostało {} dni).",
+            "es" => "Tu suscripción a la IA ya está activa (quedan {} días).",
+            "fr" => "Ton abonnement IA est déjà actif ({} jours restants).",
+            "ru" => "Твоя подписка AI уже активна (осталось {} дн.).",
+            "tr" => "AI aboneliğin zaten aktif ({} gün kaldı).",
+            _ => "Your AI subscription is already active ({} days left).",
+        },
+        "ai_usage" => match lang {
+            "uk" => "Використання: /ai <ваше питання>",
+            "de" => "Verwendung: /ai <deine Frage>",
+            "pl" => "Użycie: /ai <twoje pytanie>",
+            "es" => "Uso: /ai <tu pregunta>",
+            "fr" => "Usage : /ai <ta question>",
+            "ru" => "Использование: /ai <твой вопрос>",
+            "tr" => "Kullanım: /ai <sorun>",
+            _ => "Usage: /ai <your question>",
+        },
+        "ai_need_sub" => match lang {
+            "uk" => "ШІ-асистент потребує підписки. Використайте /subscribe, щоб оформити.",
+            "de" => "Der KI-Assistent erfordert ein Abo. Nutze /subscribe.",
+            "pl" => "Asystent AI wymaga subskrypcji. Użyj /subscribe.",
+            "es" => "El asistente de IA requiere suscripción. Usa /subscribe.",
+            "fr" => "L'assistant IA nécessite un abonnement. Utilise /subscribe.",
+            "ru" => "AI-ассистент требует подписки. Используй /subscribe.",
+            "tr" => "AI asistanı abonelik gerektirir. /subscribe kullan.",
+            _ => "The AI assistant requires a subscription. Use /subscribe to get one.",
+        },
+        "ai_not_configured" => match lang {
+            "uk" => "ШІ ще не налаштовано (відсутній API ключ).",
+            "de" => "KI ist noch nicht konfiguriert (API-Schlüssel fehlt).",
+            "pl" => "AI nie jest jeszcze skonfigurowane (brak klucza API).",
+            "es" => "La IA aún no está configurada (falta la clave API).",
+            "fr" => "L'IA n'est pas encore configurée (clé API manquante).",
+            "ru" => "AI ещё не настроен (отсутствует API-ключ).",
+            "tr" => "AI henüz yapılandırılmadı (API anahtarı eksik).",
+            _ => "AI is not configured yet (missing API key).",
+        },
+        "ai_error" => match lang {
+            "uk" => "Помилка ШІ: {}",
+            "de" => "KI-Fehler: {}",
+            "pl" => "Błąd AI: {}",
+            "es" => "Error de IA: {}",
+            "fr" => "Erreur IA : {}",
+            "ru" => "Ошибка AI: {}",
+            "tr" => "AI hatası: {}",
+            _ => "AI error: {}",
+        },
+        "lang_prompt" => match lang {
+            "uk" => "Доступні мови:\n{}",
+            "de" => "Verfügbare Sprachen:\n{}",
+            "pl" => "Dostępne języki:\n{}",
+            "es" => "Idiomas disponibles:\n{}",
+            "fr" => "Langues disponibles :\n{}",
+            "ru" => "Доступные языки:\n{}",
+            "tr" => "Mevcut diller:\n{}",
+            _ => "Available languages:\n{}",
+        },
+        "lang_set_fmt" => match lang {
+            "uk" => "Мову встановлено: {}.",
+            "de" => "Sprache auf {} gesetzt.",
+            "pl" => "Ustawiono język: {}.",
+            "es" => "Idioma establecido: {}.",
+            "fr" => "Langue définie : {}.",
+            "ru" => "Язык установлен: {}.",
+            "tr" => "Dil ayarlandı: {}.",
+            _ => "Language set to {}.",
+        },
+        "lang_unknown" => match lang {
+            "uk" => "Невідомий код мови. Використайте /lang <code>.\nДоступні: {}",
+            "de" => "Unbekannter Sprachcode. Nutze /lang <code>.\nVerfügbar: {}",
+            "pl" => "Nieznany kod języka. Użyj /lang <kod>.\nDostępne: {}",
+            "es" => "Código de idioma desconocido. Usa /lang <code>.\nDisponibles: {}",
+            "fr" => "Code de langue inconnu. Utilise /lang <code>.\nDisponibles : {}",
+            "ru" => "Неизвестный код языка. Используй /lang <code>.\nДоступные: {}",
+            "tr" => "Bilinmeyen dil kodu. /lang <kod> kullan.\nMevcut: {}",
+            _ => "Unknown language code. Use /lang <code>.\nAvailable: {}",
+        },
+        "usage_calc" => match lang {
+            "uk" => "Використання: /calc 2+2*3",
+            "de" => "Verwendung: /calc 2+2*3",
+            "pl" => "Użycie: /calc 2+2*3",
+            "es" => "Uso: /calc 2+2*3",
+            "fr" => "Usage : /calc 2+2*3",
+            "ru" => "Использование: /calc 2+2*3",
+            "tr" => "Kullanım: /calc 2+2*3",
+            _ => "Usage: /calc 2+2*3",
+        },
+        "cannot_evaluate" => match lang {
+            "uk" => "Не вдалося обчислити: {}",
+            "de" => "Kann nicht ausgewertet werden: {}",
+            "pl" => "Nie można obliczyć: {}",
+            "es" => "No se puede evaluar: {}",
+            "fr" => "Impossible d'évaluer : {}",
+            "ru" => "Не удалось вычислить: {}",
+            "tr" => "Değerlendirilemedi: {}",
+            _ => "Cannot evaluate: {}",
+        },
+        "usage_translate" => match lang {
+            "uk" => "Використання: /translate <мова> <текст>\nПриклад: /translate en привіт світ",
+            "de" => "Verwendung: /translate <sprache> <text>\nBeispiel: /translate en hallo welt",
+            "pl" => "Użycie: /translate <język> <tekst>\nPrzykład: /translate en cześć świat",
+            "es" => "Uso: /translate <idioma> <texto>\nEjemplo: /translate en hola mundo",
+            "fr" => "Usage : /translate <langue> <texte>\nExemple : /translate en bonjour monde",
+            "ru" => "Использование: /translate <язык> <текст>\nПример: /translate en привет мир",
+            "tr" => "Kullanım: /translate <dil> <metin>\nÖrnek: /translate en merhaba dünya",
+            _ => "Usage: /translate <target_lang> <text>\nExample: /translate uk hello world",
+        },
+        "nothing_translate" => match lang {
+            "uk" => "Немає що перекладати.",
+            "de" => "Nichts zu übersetzen.",
+            "pl" => "Nie ma czego tłumaczyć.",
+            "es" => "Nada que traducir.",
+            "fr" => "Rien à traduire.",
+            "ru" => "Нечего переводить.",
+            "tr" => "Çevrilecek bir şey yok.",
+            _ => "Nothing to translate.",
+        },
+        _ => "",
+    }
+}
