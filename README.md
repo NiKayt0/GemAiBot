@@ -15,7 +15,7 @@ Telegram bot written in Rust using [teloxide](https://github.com/teloxide/teloxi
 2. Set the token as an environment variable:
 
    ```powershell
-   $env:TELEGRAM_BOT_TOKEN = "your-token-here"
+   $env:TELOXIDE_TOKEN = "your-token-here"
    ```
 
    Or create a `.env` file (not committed to git) and load it with a tool like `dotenvy` if you prefer.
