@@ -65,6 +65,7 @@ async fn main() {
 
     let handler = dptree::entry()
         .branch(Update::filter_message().endpoint(message_handler))
+        .branch(Update::filter_channel_post().endpoint(message_handler))
         .branch(Update::filter_callback_query().endpoint(callback_handler))
         .branch(Update::filter_pre_checkout_query().endpoint(pre_checkout_handler));
 
@@ -102,10 +103,11 @@ async fn message_handler(bot: Bot, msg: Message, me: Me) -> ResponseResult<()> {
             bot.send_message(chat_id, i18n::tr(user_id, "unknown_command"))
                 .await?;
         }
-        Err(_) => {
+        Err(_) if msg.chat.is_private() => {
             bot.send_message(chat_id, i18n::tr(user_id, "echo_fmt").replace("{}", &text))
                 .await?;
         }
+        Err(_) => {}
     }
 
     Ok(())
