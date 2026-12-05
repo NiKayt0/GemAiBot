@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use rusqlite::{params, Connection};
 use std::sync::{Mutex, OnceLock};
 
 pub const LANGUAGES: &[(&str, &str)] = &[
@@ -32,39 +32,59 @@ pub fn languages_list() -> String {
         .join("\n")
 }
 
-fn user_langs() -> &'static Mutex<HashMap<u64, String>> {
-    static MAP: OnceLock<Mutex<HashMap<u64, String>>> = OnceLock::new();
-    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+fn db() -> &'static Mutex<Connection> {
+    static DB: OnceLock<Mutex<Connection>> = OnceLock::new();
+    DB.get_or_init(|| {
+        let path = std::env::var("DATABASE_PATH").unwrap_or_else(|_| "psapa-bot.db".to_string());
+        let conn = Connection::open(&path).expect("cannot open database");
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS user_prefs(
+                user_id INTEGER PRIMARY KEY,
+                lang TEXT NOT NULL DEFAULT 'en'
+             );
+             CREATE TABLE IF NOT EXISTS subscriptions(
+                user_id INTEGER PRIMARY KEY,
+                expiry INTEGER NOT NULL
+             );",
+        )
+        .expect("cannot initialize database");
+        Mutex::new(conn)
+    })
 }
 
 pub fn user_lang(user_id: u64) -> String {
-    user_langs()
-        .lock()
-        .unwrap()
-        .get(&user_id)
-        .cloned()
-        .unwrap_or_else(|| "en".to_string())
+    db().lock().unwrap().query_row(
+        "SELECT lang FROM user_prefs WHERE user_id = ?1",
+        params![user_id as i64],
+        |r| r.get(0),
+    ).unwrap_or_else(|_| "en".to_string())
 }
 
 pub fn set_user_lang(user_id: u64, lang: &str) {
-    user_langs()
-        .lock()
-        .unwrap()
-        .insert(user_id, lang.to_string());
-}
-
-fn subscriptions() -> &'static Mutex<HashMap<u64, i64>> {
-    static MAP: OnceLock<Mutex<HashMap<u64, i64>>> = OnceLock::new();
-    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+    let _ = db().lock().unwrap().execute(
+        "INSERT INTO user_prefs (user_id, lang) VALUES (?1, ?2)
+         ON CONFLICT(user_id) DO UPDATE SET lang = excluded.lang",
+        params![user_id as i64, lang],
+    );
 }
 
 pub fn sub_expiry(user_id: u64) -> Option<i64> {
-    subscriptions().lock().unwrap().get(&user_id).copied()
+    db().lock().unwrap().query_row(
+        "SELECT expiry FROM subscriptions WHERE user_id = ?1",
+        params![user_id as i64],
+        |r| r.get(0),
+    ).ok()
 }
 
 pub fn activate_sub(user_id: u64, duration_secs: i64) {
-    let expiry = now() + duration_secs;
-    subscriptions().lock().unwrap().insert(user_id, expiry);
+    // Stack on top of remaining time if subscription is still active
+    let base = sub_expiry(user_id).filter(|&e| e > now()).unwrap_or_else(now);
+    let expiry = base + duration_secs;
+    let _ = db().lock().unwrap().execute(
+        "INSERT INTO subscriptions (user_id, expiry) VALUES (?1, ?2)
+         ON CONFLICT(user_id) DO UPDATE SET expiry = excluded.expiry",
+        params![user_id as i64, expiry],
+    );
 }
 
 pub fn sub_days_left(user_id: u64) -> i64 {

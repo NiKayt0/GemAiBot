@@ -23,16 +23,26 @@ Telegram bot written in Rust using [teloxide](https://github.com/teloxide/teloxi
 ## Setup
 
 1. Create a bot with [@BotFather](https://t.me/BotFather) on Telegram and get the API token.
-2. Set the token as an environment variable:
+2. Copy `.env.example` to `.env` and fill in the values:
 
    ```powershell
-   $env:TELOXIDE_TOKEN = "your-token-here"
-   $env:GEMINI_API_KEY = "your-gemini-key"   # optional, needed for /ai
+   Copy-Item .env.example .env
    ```
 
-   Get a free Gemini API key at <https://aistudio.google.com> → "Get API key".
+   | Variable | Description |
+   |---|---|
+   | `TELOXIDE_TOKEN` | Bot token from BotFather (required) |
+   | `GEMINI_API_KEY` | Gemini API key for `/ai` (get free at <https://aistudio.google.com>) |
+   | `ADMIN_IDS` | Comma-separated Telegram user IDs allowed to use `/grant` |
+   | `DATABASE_PATH` | Optional SQLite path (default `psapa-bot.db`) |
 
-   Subscription state is stored in memory — it resets when the bot restarts.
+3. Build and run:
+
+   ```powershell
+   cargo run
+   ```
+
+User languages and subscriptions are persisted in SQLite (`psapa-bot.db`, gitignored).
 
 3. Build and run:
 

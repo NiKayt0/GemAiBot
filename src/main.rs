@@ -58,6 +58,7 @@ enum Command {
 
 #[tokio::main]
 async fn main() {
+    dotenvy::dotenv().ok();
     let bot = Bot::from_env();
 
     println!("Starting psapa-bot...");
