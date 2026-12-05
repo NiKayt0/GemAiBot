@@ -8,7 +8,8 @@ use teloxide::payloads::SendMessageSetters;
 use teloxide::prelude::*;
 use teloxide::types::{
     ChatAction, ChatId, InlineKeyboardButton, InlineKeyboardMarkup, InlineQueryResultArticle,
-    InputMessageContent, InputMessageContentText, InputPollOption, LabeledPrice, Me, UserId,
+    InputMessageContent, InputMessageContentText, InputPollOption, KeyboardButton, KeyboardMarkup,
+    LabeledPrice, Me, UserId,
 };
 use teloxide::utils::command::BotCommands;
 
@@ -57,6 +58,10 @@ enum Command {
     MyId,
     #[command(description = "grant AI subscription (admin): reply /grant [days] or /grant <id> [days]")]
     Grant(String),
+    #[command(description = "show/hide command keyboard")]
+    Keyboard,
+    #[command(description = "hide the command keyboard")]
+    Hide,
 }
 
 #[tokio::main]
@@ -226,6 +231,8 @@ async fn dispatch_command(
                 .await?;
         }
         Command::Grant(arg) => grant(bot, chat_id, user_id, reply_uid, arg.trim()).await?,
+        Command::Keyboard => show_keyboard(bot, chat_id).await?,
+        Command::Hide => hide_keyboard(bot, chat_id).await?,
     }
     Ok(())
 }
@@ -328,6 +335,27 @@ fn action_keyboard() -> InlineKeyboardMarkup {
     let mut keyboard = menu_keyboard();
     keyboard.inline_keyboard.push(share_row());
     keyboard
+}
+
+fn command_keyboard() -> KeyboardMarkup {
+    KeyboardMarkup::new(vec![
+        vec![
+            KeyboardButton::new("/joke"),
+            KeyboardButton::new("/quote"),
+            KeyboardButton::new("/fact"),
+        ],
+        vec![
+            KeyboardButton::new("/weather"),
+            KeyboardButton::new("/calc"),
+            KeyboardButton::new("/translate"),
+        ],
+        vec![
+            KeyboardButton::new("/ai"),
+            KeyboardButton::new("/menu"),
+            KeyboardButton::new("/help"),
+        ],
+        vec![KeyboardButton::new("/hide")],
+    ])
 }
 
 async fn menu(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
@@ -682,5 +710,20 @@ async fn poll(bot: &Bot, chat_id: ChatId, user_id: u64, spec: &str) -> ResponseR
         .collect();
 
     bot.send_poll(chat_id, question, options).await?;
+    Ok(())
+}
+
+async fn show_keyboard(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
+    bot.send_message(chat_id, "Command keyboard enabled.")
+        .reply_markup(command_keyboard())
+        .await?;
+    Ok(())
+}
+
+async fn hide_keyboard(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
+    let empty: Vec<Vec<KeyboardButton>> = vec![];
+    bot.send_message(chat_id, "Keyboard hidden.")
+        .reply_markup(KeyboardMarkup::new(empty))
+        .await?;
     Ok(())
 }
