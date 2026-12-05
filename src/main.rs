@@ -7,7 +7,7 @@ use teloxide::payloads::SendInvoiceSetters;
 use teloxide::payloads::SendMessageSetters;
 use teloxide::prelude::*;
 use teloxide::types::{
-    ChatAction, ChatId, InlineKeyboardButton, InlineKeyboardMarkup, InputPollOption, LabeledPrice, Me,
+    ChatAction, ChatId, InlineKeyboardButton, InlineKeyboardMarkup, InputPollOption, LabeledPrice, Me, UserId,
 };
 use teloxide::utils::command::BotCommands;
 
@@ -50,6 +50,10 @@ enum Command {
     Poll(String),
     #[command(description = "echo back your text")]
     Echo(String),
+    #[command(description = "show your Telegram user ID")]
+    MyId,
+    #[command(description = "grant AI subscription (admin): reply /grant [days] or /grant <id> [days]")]
+    Grant(String),
 }
 
 #[tokio::main]
@@ -73,6 +77,10 @@ async fn main() {
 async fn message_handler(bot: Bot, msg: Message, me: Me) -> ResponseResult<()> {
     let chat_id = msg.chat.id;
     let user_id = msg.from.as_ref().map(|u| u.id.0).unwrap_or(0);
+    let reply_uid = msg
+        .reply_to_message()
+        .and_then(|m| m.from.as_ref())
+        .map(|u| u.id.0);
 
     if let Some(payment) = msg.successful_payment() {
         if payment.invoice_payload == SUB_PAYLOAD {
@@ -88,7 +96,7 @@ async fn message_handler(bot: Bot, msg: Message, me: Me) -> ResponseResult<()> {
     };
 
     match BotCommands::parse(text, me.username()) {
-        Ok(cmd) => dispatch_command(&bot, chat_id, user_id, cmd).await?,
+        Ok(cmd) => dispatch_command(&bot, chat_id, user_id, reply_uid, cmd).await?,
         Err(_) if text.starts_with('/') => {
             bot.send_message(chat_id, i18n::tr(user_id, "unknown_command"))
                 .await?;
@@ -133,6 +141,7 @@ async fn dispatch_command(
     bot: &Bot,
     chat_id: ChatId,
     user_id: u64,
+    reply_uid: Option<u64>,
     cmd: Command,
 ) -> ResponseResult<()> {
     match cmd {
@@ -156,7 +165,74 @@ async fn dispatch_command(
             bot.send_message(chat_id, i18n::tr(user_id, "you_said_fmt").replace("{}", &text))
                 .await?;
         }
+        Command::MyId => {
+            bot.send_message(chat_id, i18n::tr(user_id, "myid_fmt").replace("{}", &user_id.to_string()))
+                .await?;
+        }
+        Command::Grant(arg) => grant(bot, chat_id, user_id, reply_uid, arg.trim()).await?,
     }
+    Ok(())
+}
+
+fn admins() -> &'static std::collections::HashSet<u64> {
+    static SET: OnceLock<std::collections::HashSet<u64>> = OnceLock::new();
+    SET.get_or_init(|| {
+        std::env::var("ADMIN_IDS")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|s| s.trim().parse::<u64>().ok())
+            .collect()
+    })
+}
+
+fn is_admin(user_id: u64) -> bool {
+    admins().contains(&user_id)
+}
+
+async fn grant(
+    bot: &Bot,
+    chat_id: ChatId,
+    admin_id: u64,
+    reply_uid: Option<u64>,
+    arg: &str,
+) -> ResponseResult<()> {
+    if !is_admin(admin_id) {
+        bot.send_message(chat_id, i18n::tr(admin_id, "not_admin")).await?;
+        return Ok(());
+    }
+
+    let mut tokens = arg.split_whitespace();
+    let first = tokens.next();
+    let (target, days_token) = match first {
+        Some(tok) if tok.parse::<u64>().is_ok() => (tok.parse::<u64>().unwrap(), tokens.next()),
+        _ => match reply_uid {
+            Some(uid) => (uid, first),
+            None => {
+                bot.send_message(chat_id, i18n::tr(admin_id, "grant_usage"))
+                    .await?;
+                return Ok(());
+            }
+        },
+    };
+    let days: i64 = days_token.and_then(|d| d.parse().ok()).unwrap_or(SUB_DAYS);
+
+    i18n::activate_sub(target, days * 86400);
+
+    bot.send_message(
+        chat_id,
+        i18n::tr(admin_id, "grant_done_fmt")
+            .replacen("{}", &days.to_string(), 1)
+            .replacen("{}", &target.to_string(), 1),
+    )
+    .await?;
+
+    let _ = bot
+        .send_message(
+            UserId(target),
+            i18n::tr(target, "grant_notify_fmt").replace("{}", &days.to_string()),
+        )
+        .await;
+
     Ok(())
 }
 
