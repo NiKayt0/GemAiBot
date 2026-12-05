@@ -14,7 +14,7 @@ use teloxide::utils::command::BotCommands;
 const SUB_PRICE_STARS: u32 = 100;
 const SUB_DAYS: i64 = 30;
 const SUB_PAYLOAD: &str = "ai_subscription_30d";
-const GEMINI_MODEL: &str = "gemini-2.5-flash";
+const GEMINI_MODEL: &str = "gemini-3.5-flash";
 
 #[derive(BotCommands, Clone)]
 #[command(
