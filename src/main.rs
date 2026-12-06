@@ -474,40 +474,24 @@ async fn ai(bot: &Bot, chat_id: ChatId, user_id: u64, prompt: &str) -> ResponseR
         return Ok(());
     }
 
-    let Some(api_key) = std::env::var("GEMINI_API_KEY").ok().filter(|k| !k.is_empty()) else {
+    let groq_key = std::env::var("GROQ_API_KEY").ok().filter(|k| !k.is_empty());
+    let gemini_key = std::env::var("GEMINI_API_KEY").ok().filter(|k| !k.is_empty());
+    if groq_key.is_none() && gemini_key.is_none() {
         bot.send_message(chat_id, i18n::tr(user_id, "ai_not_configured"))
             .await?;
         return Ok(());
-    };
+    }
 
     let _ = bot.send_chat_action(chat_id, ChatAction::Typing).await;
 
     let lang_name = i18n::language_name(&i18n::user_lang(user_id));
-    let body = serde_json::json!({
-        "systemInstruction": {
-            "parts": [{"text": format!("You are a helpful assistant. Always answer in {lang_name}.")}]
-        },
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}]
-    });
+    let system = format!("You are a helpful assistant. Always answer in {lang_name}.");
 
-    let result: Result<String, String> = async {
-        let resp = http()
-            .post(format!(
-                "https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
-            ))
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| e.to_string())?
-            .error_for_status()
-            .map_err(|e| e.to_string())?;
-        let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
-        v.pointer("/candidates/0/content/parts/0/text")
-            .and_then(|t| t.as_str())
-            .map(|s| s.to_string())
-            .ok_or_else(|| "empty AI response".to_string())
-    }
-    .await;
+    let result: Result<String, String> = if let Some(key) = groq_key {
+        ask_groq(&key, &system, prompt).await
+    } else {
+        ask_gemini(&gemini_key.unwrap(), &system, prompt).await
+    };
 
     match result {
         Ok(text) => {
@@ -524,6 +508,54 @@ async fn ai(bot: &Bot, chat_id: ChatId, user_id: u64, prompt: &str) -> ResponseR
         }
     }
     Ok(())
+}
+
+async fn ask_groq(api_key: &str, system: &str, prompt: &str) -> Result<String, String> {
+    let body = serde_json::json!({
+        "model": "llama-3.3-70b-versatile",
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt}
+        ]
+    });
+    let resp = http()
+        .post("https://api.groq.com/openai/v1/chat/completions")
+        .bearer_auth(api_key)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
+        .map_err(|e| e.to_string())?;
+    let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    v.pointer("/choices/0/message/content")
+        .and_then(|t| t.as_str())
+        .map(|s| s.to_string())
+        .ok_or_else(|| "empty AI response".to_string())
+}
+
+async fn ask_gemini(api_key: &str, system: &str, prompt: &str) -> Result<String, String> {
+    let body = serde_json::json!({
+        "systemInstruction": {
+            "parts": [{"text": system}]
+        },
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}]
+    });
+    let resp = http()
+        .post(format!(
+            "https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
+        ))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
+        .map_err(|e| e.to_string())?;
+    let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    v.pointer("/candidates/0/content/parts/0/text")
+        .and_then(|t| t.as_str())
+        .map(|s| s.to_string())
+        .ok_or_else(|| "empty AI response".to_string())
 }
 
 fn http() -> &'static reqwest::Client {
