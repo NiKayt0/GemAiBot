@@ -208,7 +208,7 @@ async fn dispatch_command(
     match cmd {
         Command::Start => {
             bot.send_message(chat_id, i18n::tr(user_id, "greeting"))
-                .reply_markup(action_keyboard())
+                .reply_markup(action_keyboard(user_id))
                 .await?;
         }
         Command::Help => help(bot, chat_id, user_id).await?,
@@ -301,40 +301,43 @@ async fn grant(
 }
 
 async fn help(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
-    bot.send_message(chat_id, Command::descriptions().to_string())
+    bot.send_message(chat_id, i18n::tr(user_id, "help_text"))
         .await?;
-    let _ = user_id;
     Ok(())
 }
 
-fn menu_keyboard() -> InlineKeyboardMarkup {
+fn btn(user_id: u64, key: &str) -> String {
+    i18n::tr(user_id, key).to_string()
+}
+
+fn menu_keyboard(user_id: u64) -> InlineKeyboardMarkup {
     InlineKeyboardMarkup::new(vec![
         vec![
-            InlineKeyboardButton::callback("Joke", "joke"),
-            InlineKeyboardButton::callback("Quote", "quote"),
+            InlineKeyboardButton::callback(btn(user_id, "btn_joke"), "joke"),
+            InlineKeyboardButton::callback(btn(user_id, "btn_quote"), "quote"),
         ],
         vec![
-            InlineKeyboardButton::callback("Fact", "fact"),
-            InlineKeyboardButton::callback("Menu", "menu"),
+            InlineKeyboardButton::callback(btn(user_id, "btn_fact"), "fact"),
+            InlineKeyboardButton::callback(btn(user_id, "btn_menu"), "menu"),
         ],
         vec![
-            InlineKeyboardButton::callback("Help", "help"),
-            InlineKeyboardButton::callback("Subscribe", "subscribe"),
+            InlineKeyboardButton::callback(btn(user_id, "btn_help"), "help"),
+            InlineKeyboardButton::callback(btn(user_id, "btn_subscribe"), "subscribe"),
         ],
     ])
 }
 
-fn share_row() -> Vec<InlineKeyboardButton> {
+fn share_row(user_id: u64) -> Vec<InlineKeyboardButton> {
     let url = reqwest::Url::parse(BOT_URL).expect("valid bot URL");
     vec![
-        InlineKeyboardButton::url("Share GemAibot", url),
-        InlineKeyboardButton::switch_inline_query("Share a joke", "joke"),
+        InlineKeyboardButton::url(btn(user_id, "btn_share_bot"), url),
+        InlineKeyboardButton::switch_inline_query(btn(user_id, "btn_share_joke"), "joke"),
     ]
 }
 
-fn action_keyboard() -> InlineKeyboardMarkup {
-    let mut keyboard = menu_keyboard();
-    keyboard.inline_keyboard.push(share_row());
+fn action_keyboard(user_id: u64) -> InlineKeyboardMarkup {
+    let mut keyboard = menu_keyboard(user_id);
+    keyboard.inline_keyboard.push(share_row(user_id));
     keyboard
 }
 
@@ -362,7 +365,7 @@ fn command_keyboard(user_id: u64) -> KeyboardMarkup {
 }
 
 async fn menu(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
-    let keyboard = action_keyboard();
+    let keyboard = action_keyboard(user_id);
     bot.send_message(chat_id, i18n::tr(user_id, "menu_title"))
         .reply_markup(keyboard)
         .await?;
@@ -483,7 +486,7 @@ async fn ai(bot: &Bot, chat_id: ChatId, user_id: u64, prompt: &str) -> ResponseR
     match result {
         Ok(text) => {
             bot.send_message(chat_id, text)
-                .reply_markup(action_keyboard())
+                .reply_markup(action_keyboard(user_id))
                 .await?;
         }
         Err(e) => {
@@ -534,7 +537,7 @@ async fn send_or_error(bot: &Bot, chat_id: ChatId, user_id: u64, result: Result<
     };
     let _ = bot
         .send_message(chat_id, text)
-        .reply_markup(action_keyboard())
+        .reply_markup(action_keyboard(user_id))
         .await;
 }
 

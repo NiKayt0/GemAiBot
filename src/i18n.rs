@@ -453,6 +453,50 @@ fn t(lang: &str, key: &str) -> &'static str {
             "tr" => "GemAibot — komutlar: joke, quote, fact, weather <şehir>, calc <ifade>, translate <dil> <metin>. Tümü: {url}",
             _ => "GemAibot — commands: joke, quote, fact, weather <city>, calc <expr>, translate <lang> <text>. Everything: {url}",
         },
+        "help_text" => match lang {
+            "uk" => "Команди GemAibot:\n/start — привітання\n/help — ця довідка\n/menu — меню з кнопками\n/lang <код> — мова (en, uk, de, pl, es, fr, ru, tr)\n/subscribe — підписка на ШІ\n/ai <питання> — запит до ШІ (Gemini)\n/joke — жарт\n/quote — цитата\n/fact — факт\n/weather <місто> — погода\n/calc <вираз> — калькулятор\n/translate <мова> <текст> — переклад\n/poll <питання> | <вар1> | <вар2> — опитування\n/echo <текст> — повернути текст\n/myid — ваш Telegram ID\n/keyboard — клавіатура команд\n/hide — сховати клавіатуру",
+            "de" => "GemAibot-Befehle:\n/start — Begrüßung\n/help — diese Hilfe\n/menu — Button-Menü\n/lang <code> — Sprache (en, uk, de, pl, es, fr, ru, tr)\n/subscribe — KI-Abo\n/ai <frage> — KI-Frage (Gemini)\n/joke — Witz\n/quote — Zitat\n/fact — Fakt\n/weather <stadt> — Wetter\n/calc <ausdruck> — Rechner\n/translate <sprache> <text> — Übersetzung\n/poll <frage> | <opt1> | <opt2> — Umfrage\n/echo <text> — Text zurückgeben\n/myid — deine Telegram-ID\n/keyboard — Befehls-Tastatur\n/hide — Tastatur ausblenden",
+            "pl" => "Komendy GemAibot:\n/start — powitanie\n/help — ta pomoc\n/menu — menu z przyciskami\n/lang <kod> — język (en, uk, de, pl, es, fr, ru, tr)\n/subscribe — subskrypcja AI\n/ai <pytanie> — pytanie do AI (Gemini)\n/joke — żart\n/quote — cytat\n/fact — fakt\n/weather <miasto> — pogoda\n/calc <wyrażenie> — kalkulator\n/translate <język> <tekst> — tłumaczenie\n/poll <pytanie> | <op1> | <op2> — ankieta\n/echo <tekst> — zwróć tekst\n/myid — twoje Telegram ID\n/keyboard — klawiatura komend\n/hide — ukryj klawiaturę",
+            "es" => "Comandos de GemAibot:\n/start — saludo\n/help — esta ayuda\n/menu — menú con botones\n/lang <código> — idioma (en, uk, de, pl, es, fr, ru, tr)\n/subscribe — suscripción IA\n/ai <pregunta> — pregunta a la IA (Gemini)\n/joke — chiste\n/quote — cita\n/fact — dato\n/weather <ciudad> — clima\n/calc <expresión> — calculadora\n/translate <idioma> <texto> — traducción\n/poll <pregunta> | <op1> | <op2> — encuesta\n/echo <texto> — devolver texto\n/myid — tu ID de Telegram\n/keyboard — teclado de comandos\n/hide — ocultar teclado",
+            "fr" => "Commandes GemAibot :\n/start — accueil\n/help — cette aide\n/menu — menu à boutons\n/lang <code> — langue (en, uk, de, pl, es, fr, ru, tr)\n/subscribe — abonnement IA\n/ai <question> — question à l'IA (Gemini)\n/joke — blague\n/quote — citation\n/fact — fait\n/weather <ville> — météo\n/calc <expression> — calculatrice\n/translate <langue> <texte> — traduction\n/poll <question> | <o1> | <o2> — sondage\n/echo <texte> — renvoyer le texte\n/myid — ton ID Telegram\n/keyboard — clavier de commandes\n/hide — masquer le clavier",
+            "ru" => "Команды GemAibot:\n/start — приветствие\n/help — эта справка\n/menu — меню с кнопками\n/lang <код> — язык (en, uk, de, pl, es, fr, ru, tr)\n/subscribe — подписка на ИИ\n/ai <вопрос> — вопрос к ИИ (Gemini)\n/joke — шутка\n/quote — цитата\n/fact — факт\n/weather <город> — погода\n/calc <выражение> — калькулятор\n/translate <язык> <текст> — перевод\n/poll <вопрос> | <в1> | <в2> — опрос\n/echo <текст> — вернуть текст\n/myid — твой Telegram ID\n/keyboard — клавиатура команд\n/hide — скрыть клавиатуру",
+            "tr" => "GemAibot komutları:\n/start — karşılama\n/help — bu yardım\n/menu — butonlu menü\n/lang <kod> — dil (en, uk, de, pl, es, fr, ru, tr)\n/subscribe — AI aboneliği\n/ai <soru> — AI'a soru (Gemini)\n/joke — şaka\n/quote — alıntı\n/fact — bilgi\n/weather <şehir> — hava durumu\n/calc <ifade> — hesap makinesi\n/translate <dil> <metin> — çeviri\n/poll <soru> | <s1> | <s2> — anket\n/echo <metin> — metni geri ver\n/myid — Telegram ID'n\n/keyboard — komut klavyesi\n/hide — klavyeyi gizle",
+            _ => "GemAibot commands:\n/start — greeting\n/help — this help\n/menu — button menu\n/lang <code> — language (en, uk, de, pl, es, fr, ru, tr)\n/subscribe — AI subscription\n/ai <question> — ask AI (Gemini)\n/joke — joke\n/quote — quote\n/fact — fact\n/weather <city> — weather\n/calc <expr> — calculator\n/translate <lang> <text> — translation\n/poll <question> | <opt1> | <opt2> — poll\n/echo <text> — echo text\n/myid — your Telegram ID\n/keyboard — command keyboard\n/hide — hide keyboard",
+        },
+        "btn_joke" => match lang {
+            "uk" => "Жарт", "de" => "Witz", "pl" => "Żart", "es" => "Chiste",
+            "fr" => "Blague", "ru" => "Шутка", "tr" => "Şaka", _ => "Joke",
+        },
+        "btn_quote" => match lang {
+            "uk" => "Цитата", "de" => "Zitat", "pl" => "Cytat", "es" => "Cita",
+            "fr" => "Citation", "ru" => "Цитата", "tr" => "Alıntı", _ => "Quote",
+        },
+        "btn_fact" => match lang {
+            "uk" => "Факт", "de" => "Fakt", "pl" => "Fakt", "es" => "Dato",
+            "fr" => "Fait", "ru" => "Факт", "tr" => "Bilgi", _ => "Fact",
+        },
+        "btn_menu" => match lang {
+            "uk" => "Меню", "de" => "Menü", "pl" => "Menu", "es" => "Menú",
+            "fr" => "Menu", "ru" => "Меню", "tr" => "Menü", _ => "Menu",
+        },
+        "btn_help" => match lang {
+            "uk" => "Допомога", "de" => "Hilfe", "pl" => "Pomoc", "es" => "Ayuda",
+            "fr" => "Aide", "ru" => "Помощь", "tr" => "Yardım", _ => "Help",
+        },
+        "btn_subscribe" => match lang {
+            "uk" => "Підписка", "de" => "Abo", "pl" => "Subskrypcja", "es" => "Suscripción",
+            "fr" => "Abonnement", "ru" => "Подписка", "tr" => "Abonelik", _ => "Subscribe",
+        },
+        "btn_share_bot" => match lang {
+            "uk" => "Поділитися GemAibot", "de" => "GemAibot teilen", "pl" => "Udostępnij GemAibot",
+            "es" => "Compartir GemAibot", "fr" => "Partager GemAibot", "ru" => "Поделиться GemAibot",
+            "tr" => "GemAibot'u paylaş", _ => "Share GemAibot",
+        },
+        "btn_share_joke" => match lang {
+            "uk" => "Поділитися жартом", "de" => "Witz teilen", "pl" => "Udostępnij żart",
+            "es" => "Compartir chiste", "fr" => "Partager une blague", "ru" => "Поделиться шуткой",
+            "tr" => "Şaka paylaş", _ => "Share a joke",
+        },
         _ => "",
     }
 }
