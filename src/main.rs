@@ -187,6 +187,11 @@ async fn inline_handler(bot: Bot, q: InlineQuery) -> ResponseResult<()> {
         _ => Ok(usage()),
     };
 
+    let result = match (head, result) {
+        ("joke" | "quote" | "fact", Ok(t)) => Ok(localize_content(uid, t).await),
+        (_, r) => r,
+    };
+
     let body = match result {
         Ok(text) => text,
         Err(e) => i18n::tr(uid, "inline_error").replace("{}", &e),
@@ -581,8 +586,21 @@ async fn fetch_joke() -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
+async fn localize_content(user_id: u64, text: String) -> String {
+    let lang = i18n::user_lang(user_id);
+    if lang == "en" || text.is_empty() {
+        return text;
+    }
+    fetch_translate(&lang, &text).await.unwrap_or(text)
+}
+
 async fn joke(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
-    send_or_error(bot, chat_id, user_id, fetch_joke().await).await;
+    let result = fetch_joke().await.map(|t| t);
+    let result = match result {
+        Ok(t) => Ok(localize_content(user_id, t).await),
+        Err(e) => Err(e),
+    };
+    send_or_error(bot, chat_id, user_id, result).await;
     Ok(())
 }
 
@@ -601,7 +619,11 @@ async fn fetch_quote() -> Result<String, String> {
 }
 
 async fn quote(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
-    send_or_error(bot, chat_id, user_id, fetch_quote().await).await;
+    let result = match fetch_quote().await {
+        Ok(t) => Ok(localize_content(user_id, t).await),
+        Err(e) => Err(e),
+    };
+    send_or_error(bot, chat_id, user_id, result).await;
     Ok(())
 }
 
@@ -616,7 +638,11 @@ async fn fetch_fact() -> Result<String, String> {
 }
 
 async fn fact(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
-    send_or_error(bot, chat_id, user_id, fetch_fact().await).await;
+    let result = match fetch_fact().await {
+        Ok(t) => Ok(localize_content(user_id, t).await),
+        Err(e) => Err(e),
+    };
+    send_or_error(bot, chat_id, user_id, result).await;
     Ok(())
 }
 
