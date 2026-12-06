@@ -497,6 +497,36 @@ fn t(lang: &str, key: &str) -> &'static str {
             "es" => "Compartir chiste", "fr" => "Partager une blague", "ru" => "Поделиться шуткой",
             "tr" => "Şaka paylaş", _ => "Share a joke",
         },
+        "btn_weather" => match lang {
+            "uk" => "Погода", "de" => "Wetter", "pl" => "Pogoda", "es" => "Clima",
+            "fr" => "Météo", "ru" => "Погода", "tr" => "Hava", _ => "Weather",
+        },
+        "btn_calc" => match lang {
+            "uk" => "Калькулятор", "de" => "Rechner", "pl" => "Kalkulator", "es" => "Calculadora",
+            "fr" => "Calculatrice", "ru" => "Калькулятор", "tr" => "Hesap", _ => "Calc",
+        },
+        "btn_translate" => match lang {
+            "uk" => "Переклад", "de" => "Übersetzen", "pl" => "Tłumacz", "es" => "Traducir",
+            "fr" => "Traduire", "ru" => "Перевод", "tr" => "Çeviri", _ => "Translate",
+        },
+        "btn_ai" => match lang {
+            "uk" => "ШІ", "de" => "KI", "pl" => "AI", "es" => "IA",
+            "fr" => "IA", "ru" => "ИИ", "tr" => "AI", _ => "AI",
+        },
+        "btn_hide" => match lang {
+            "uk" => "Сховати", "de" => "Ausblenden", "pl" => "Ukryj", "es" => "Ocultar",
+            "fr" => "Masquer", "ru" => "Скрыть", "tr" => "Gizle", _ => "Hide",
+        },
+        "usage_weather" => match lang {
+            "uk" => "Використання: /weather <місто>\nПриклад: /weather Kyiv",
+            "de" => "Verwendung: /weather <stadt>\nBeispiel: /weather Berlin",
+            "pl" => "Użycie: /weather <miasto>\nPrzykład: /weather Warszawa",
+            "es" => "Uso: /weather <ciudad>\nEjemplo: /weather Madrid",
+            "fr" => "Usage : /weather <ville>\nExemple : /weather Paris",
+            "ru" => "Использование: /weather <город>\nПример: /weather Москва",
+            "tr" => "Kullanım: /weather <şehir>\nÖrnek: /weather İstanbul",
+            _ => "Usage: /weather <city>\nExample: /weather London",
+        },
         _ => "",
     }
 }

@@ -112,8 +112,12 @@ async fn message_handler(bot: Bot, msg: Message, me: Me) -> ResponseResult<()> {
                 .await?;
         }
         Err(_) if msg.chat.is_private() => {
-            bot.send_message(chat_id, i18n::tr(user_id, "echo_fmt").replace("{}", &text))
-                .await?;
+            if let Some(cmd) = label_command(user_id, text) {
+                dispatch_command(&bot, chat_id, user_id, reply_uid, cmd).await?;
+            } else {
+                bot.send_message(chat_id, i18n::tr(user_id, "echo_fmt").replace("{}", &text))
+                    .await?;
+            }
         }
         Err(_) => {}
     }
@@ -196,6 +200,23 @@ async fn inline_handler(bot: Bot, q: InlineQuery) -> ResponseResult<()> {
 
     bot.answer_inline_query(q.id, vec![article.into()]).await?;
     Ok(())
+}
+
+fn label_command(user_id: u64, text: &str) -> Option<Command> {
+    let t = |k: &str| i18n::tr(user_id, k);
+    Some(match text {
+        _ if text == t("btn_joke") => Command::Joke,
+        _ if text == t("btn_quote") => Command::Quote,
+        _ if text == t("btn_fact") => Command::Fact,
+        _ if text == t("btn_weather") => Command::Weather(String::new()),
+        _ if text == t("btn_calc") => Command::Calc(String::new()),
+        _ if text == t("btn_translate") => Command::Translate(String::new()),
+        _ if text == t("btn_ai") => Command::Ai(String::new()),
+        _ if text == t("btn_menu") => Command::Menu,
+        _ if text == t("btn_help") => Command::Help,
+        _ if text == t("btn_hide") => Command::Hide,
+        _ => return None,
+    })
 }
 
 async fn dispatch_command(
@@ -344,21 +365,21 @@ fn action_keyboard(user_id: u64) -> InlineKeyboardMarkup {
 fn command_keyboard(user_id: u64) -> KeyboardMarkup {
     KeyboardMarkup::new(vec![
         vec![
-            KeyboardButton::new("/joke"),
-            KeyboardButton::new("/quote"),
-            KeyboardButton::new("/fact"),
+            KeyboardButton::new(btn(user_id, "btn_joke")),
+            KeyboardButton::new(btn(user_id, "btn_quote")),
+            KeyboardButton::new(btn(user_id, "btn_fact")),
         ],
         vec![
-            KeyboardButton::new("/weather"),
-            KeyboardButton::new("/calc"),
-            KeyboardButton::new("/translate"),
+            KeyboardButton::new(btn(user_id, "btn_weather")),
+            KeyboardButton::new(btn(user_id, "btn_calc")),
+            KeyboardButton::new(btn(user_id, "btn_translate")),
         ],
         vec![
-            KeyboardButton::new("/ai"),
-            KeyboardButton::new("/menu"),
-            KeyboardButton::new("/help"),
+            KeyboardButton::new(btn(user_id, "btn_ai")),
+            KeyboardButton::new(btn(user_id, "btn_menu")),
+            KeyboardButton::new(btn(user_id, "btn_help")),
         ],
-        vec![KeyboardButton::new("/hide")],
+        vec![KeyboardButton::new(btn(user_id, "btn_hide"))],
     ])
     .resize_keyboard()
     .input_field_placeholder(i18n::tr(user_id, "keyboard_hint"))
@@ -609,6 +630,11 @@ async fn fetch_weather(city: &str, lang: &str) -> Result<String, String> {
 }
 
 async fn weather(bot: &Bot, chat_id: ChatId, user_id: u64, city: &str) -> ResponseResult<()> {
+    if city.is_empty() {
+        bot.send_message(chat_id, i18n::tr(user_id, "usage_weather"))
+            .await?;
+        return Ok(());
+    }
     send_or_error(
         bot,
         chat_id,
