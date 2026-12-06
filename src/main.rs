@@ -512,7 +512,7 @@ async fn ai(bot: &Bot, chat_id: ChatId, user_id: u64, prompt: &str) -> ResponseR
 
 async fn ask_groq(api_key: &str, system: &str, prompt: &str) -> Result<String, String> {
     let body = serde_json::json!({
-        "model": "llama-3.3-70b-versatile",
+        "model": "qwen/qwen3.8-27b",
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": prompt}
