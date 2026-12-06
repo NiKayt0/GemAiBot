@@ -17,7 +17,6 @@ const SUB_PRICE_STARS: u32 = 100;
 const SUB_DAYS: i64 = 30;
 const SUB_PAYLOAD: &str = "ai_subscription_30d";
 const GEMINI_MODEL: &str = "gemini-3.5-flash";
-const BOT_USERNAME: &str = "hyper5fe6s4e_bot";
 const BOT_URL: &str = "https://t.me/hyper5fe6s4e_bot";
 
 #[derive(BotCommands, Clone)]
@@ -132,9 +131,9 @@ async fn callback_handler(bot: Bot, q: CallbackQuery) -> ResponseResult<()> {
     let user_id = q.from.id.0;
 
     match q.data.as_deref() {
-        Some("joke") => joke(&bot, chat_id).await?,
-        Some("quote") => quote(&bot, chat_id).await?,
-        Some("fact") => fact(&bot, chat_id).await?,
+        Some("joke") => joke(&bot, chat_id, user_id).await?,
+        Some("quote") => quote(&bot, chat_id, user_id).await?,
+        Some("fact") => fact(&bot, chat_id, user_id).await?,
         Some("help") => help(&bot, chat_id, user_id).await?,
         Some("menu") => menu(&bot, chat_id, user_id).await?,
         Some("subscribe") => subscribe(&bot, chat_id, user_id).await?,
@@ -150,28 +149,43 @@ async fn pre_checkout_handler(bot: Bot, q: PreCheckoutQuery) -> ResponseResult<(
 }
 
 async fn inline_handler(bot: Bot, q: InlineQuery) -> ResponseResult<()> {
+    let uid = q.from.id.0;
+    let lang = i18n::user_lang(uid);
+    let usage = || i18n::tr(uid, "inline_usage").replace("{url}", BOT_URL);
     let query = q.query.trim();
     let mut parts = query.splitn(2, char::is_whitespace);
     let head = parts.next().unwrap_or("");
     let arg = parts.next().unwrap_or("").trim();
 
     let result: Result<String, String> = match head {
-        "" => Ok(inline_usage()),
+        "" => Ok(usage()),
         "joke" => fetch_joke().await,
         "quote" => fetch_quote().await,
         "fact" => fetch_fact().await,
-        "weather" => fetch_weather(arg).await,
-        "calc" => eval_expr(arg),
+        "weather" => {
+            if arg.is_empty() {
+                Ok(usage())
+            } else {
+                fetch_weather(arg, &lang).await
+            }
+        }
+        "calc" => {
+            if arg.is_empty() {
+                Ok(usage())
+            } else {
+                eval_expr(arg)
+            }
+        }
         "translate" => match arg.split_once(char::is_whitespace) {
-            Some((lang, text)) => fetch_translate(lang, text.trim()).await,
-            None => Ok(inline_usage()),
+            Some((l, text)) if !text.trim().is_empty() => fetch_translate(l, text.trim()).await,
+            _ => Ok(usage()),
         },
-        _ => Ok(inline_usage()),
+        _ => Ok(usage()),
     };
 
     let body = match result {
         Ok(text) => text,
-        Err(e) => format!("Sorry, something went wrong: {e}"),
+        Err(e) => i18n::tr(uid, "inline_error").replace("{}", &e),
     };
     let title: String = body.chars().take(60).collect();
     let article = InlineQueryResultArticle::new(
@@ -182,19 +196,6 @@ async fn inline_handler(bot: Bot, q: InlineQuery) -> ResponseResult<()> {
 
     bot.answer_inline_query(q.id, vec![article.into()]).await?;
     Ok(())
-}
-
-fn inline_usage() -> String {
-    format!(
-        "GemAibot inline commands — type @{BOT_USERNAME} <command>:\n\
-         joke — random joke\n\
-         quote — random quote\n\
-         fact — random fact\n\
-         weather <city> — weather forecast\n\
-         calc <expr> — calculator\n\
-         translate <lang> <text> — translation\n\
-         Open the bot for all features: {BOT_URL}"
-    )
 }
 
 async fn dispatch_command(
@@ -215,10 +216,10 @@ async fn dispatch_command(
         Command::Lang(arg) => lang(bot, chat_id, user_id, arg.trim()).await?,
         Command::Subscribe => subscribe(bot, chat_id, user_id).await?,
         Command::Ai(prompt) => ai(bot, chat_id, user_id, prompt.trim()).await?,
-        Command::Joke => joke(bot, chat_id).await?,
-        Command::Quote => quote(bot, chat_id).await?,
-        Command::Fact => fact(bot, chat_id).await?,
-        Command::Weather(city) => weather(bot, chat_id, city.trim()).await?,
+        Command::Joke => joke(bot, chat_id, user_id).await?,
+        Command::Quote => quote(bot, chat_id, user_id).await?,
+        Command::Fact => fact(bot, chat_id, user_id).await?,
+        Command::Weather(city) => weather(bot, chat_id, user_id, city.trim()).await?,
         Command::Calc(expr) => calc(bot, chat_id, user_id, expr.trim()).await?,
         Command::Translate(args) => translate(bot, chat_id, user_id, args.trim()).await?,
         Command::Poll(spec) => poll(bot, chat_id, user_id, spec.trim()).await?,
@@ -231,8 +232,8 @@ async fn dispatch_command(
                 .await?;
         }
         Command::Grant(arg) => grant(bot, chat_id, user_id, reply_uid, arg.trim()).await?,
-        Command::Keyboard => show_keyboard(bot, chat_id).await?,
-        Command::Hide => hide_keyboard(bot, chat_id).await?,
+        Command::Keyboard => show_keyboard(bot, chat_id, user_id).await?,
+        Command::Hide => hide_keyboard(bot, chat_id, user_id).await?,
     }
     Ok(())
 }
@@ -337,7 +338,7 @@ fn action_keyboard() -> InlineKeyboardMarkup {
     keyboard
 }
 
-fn command_keyboard() -> KeyboardMarkup {
+fn command_keyboard(user_id: u64) -> KeyboardMarkup {
     KeyboardMarkup::new(vec![
         vec![
             KeyboardButton::new("/joke"),
@@ -356,6 +357,8 @@ fn command_keyboard() -> KeyboardMarkup {
         ],
         vec![KeyboardButton::new("/hide")],
     ])
+    .resize_keyboard()
+    .input_field_placeholder(i18n::tr(user_id, "keyboard_hint"))
 }
 
 async fn menu(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
@@ -524,10 +527,10 @@ async fn get_text(url: &str) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
-async fn send_or_error(bot: &Bot, chat_id: ChatId, result: Result<String, String>) {
+async fn send_or_error(bot: &Bot, chat_id: ChatId, user_id: u64, result: Result<String, String>) {
     let text = match result {
         Ok(text) => text,
-        Err(e) => format!("Sorry, something went wrong: {e}"),
+        Err(e) => i18n::tr(user_id, "generic_error").replace("{}", &e),
     };
     let _ = bot
         .send_message(chat_id, text)
@@ -554,8 +557,8 @@ async fn fetch_joke() -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
-async fn joke(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
-    send_or_error(bot, chat_id, fetch_joke().await).await;
+async fn joke(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
+    send_or_error(bot, chat_id, user_id, fetch_joke().await).await;
     Ok(())
 }
 
@@ -573,8 +576,8 @@ async fn fetch_quote() -> Result<String, String> {
         })
 }
 
-async fn quote(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
-    send_or_error(bot, chat_id, fetch_quote().await).await;
+async fn quote(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
+    send_or_error(bot, chat_id, user_id, fetch_quote().await).await;
     Ok(())
 }
 
@@ -588,21 +591,28 @@ async fn fetch_fact() -> Result<String, String> {
         .map(|f| f.text)
 }
 
-async fn fact(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
-    send_or_error(bot, chat_id, fetch_fact().await).await;
+async fn fact(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
+    send_or_error(bot, chat_id, user_id, fetch_fact().await).await;
     Ok(())
 }
 
-async fn fetch_weather(city: &str) -> Result<String, String> {
+async fn fetch_weather(city: &str, lang: &str) -> Result<String, String> {
     get_text(&format!(
-        "https://wttr.in/{}?format=3&lang=uk",
-        urlencoding::encode(city)
+        "https://wttr.in/{}?format=3&lang={}",
+        urlencoding::encode(city),
+        urlencoding::encode(lang)
     ))
     .await
 }
 
-async fn weather(bot: &Bot, chat_id: ChatId, city: &str) -> ResponseResult<()> {
-    send_or_error(bot, chat_id, fetch_weather(city).await).await;
+async fn weather(bot: &Bot, chat_id: ChatId, user_id: u64, city: &str) -> ResponseResult<()> {
+    send_or_error(
+        bot,
+        chat_id,
+        user_id,
+        fetch_weather(city, &i18n::user_lang(user_id)).await,
+    )
+    .await;
     Ok(())
 }
 
@@ -616,7 +626,7 @@ fn eval_expr(expr: &str) -> Result<String, String> {
             };
             Ok(format!("{expr} = {formatted}"))
         }
-        Err(e) => Err(format!("Cannot evaluate: {e}")),
+        Err(e) => Err(e.to_string()),
     }
 }
 
@@ -686,7 +696,13 @@ async fn translate(
             .await?;
         return Ok(());
     }
-    send_or_error(bot, chat_id, fetch_translate(lang, text).await).await;
+    send_or_error(
+        bot,
+        chat_id,
+        user_id,
+        fetch_translate(lang, text).await,
+    )
+    .await;
     Ok(())
 }
 
@@ -697,9 +713,8 @@ async fn poll(bot: &Bot, chat_id: ChatId, user_id: u64, spec: &str) -> ResponseR
         .filter(|s| !s.is_empty())
         .collect();
     if parts.len() < 3 {
-        bot.send_message(chat_id, "Usage: /poll Question? | option1 | option2 | ...")
+        bot.send_message(chat_id, i18n::tr(user_id, "poll_usage"))
             .await?;
-        let _ = user_id;
         return Ok(());
     }
     let question = parts[0];
@@ -713,16 +728,16 @@ async fn poll(bot: &Bot, chat_id: ChatId, user_id: u64, spec: &str) -> ResponseR
     Ok(())
 }
 
-async fn show_keyboard(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
-    bot.send_message(chat_id, "Command keyboard enabled.")
-        .reply_markup(command_keyboard())
+async fn show_keyboard(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
+    bot.send_message(chat_id, i18n::tr(user_id, "kb_shown"))
+        .reply_markup(command_keyboard(user_id))
         .await?;
     Ok(())
 }
 
-async fn hide_keyboard(bot: &Bot, chat_id: ChatId) -> ResponseResult<()> {
+async fn hide_keyboard(bot: &Bot, chat_id: ChatId, user_id: u64) -> ResponseResult<()> {
     let empty: Vec<Vec<KeyboardButton>> = vec![];
-    bot.send_message(chat_id, "Keyboard hidden.")
+    bot.send_message(chat_id, i18n::tr(user_id, "kb_hidden"))
         .reply_markup(KeyboardMarkup::new(empty))
         .await?;
     Ok(())
